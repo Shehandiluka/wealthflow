@@ -12,29 +12,44 @@ const corsHeaders = {
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const VAPID_PUBLIC_KEY = Deno.env.get("VAPID_PUBLIC_KEY")!;
-const VAPID_PRIVATE_KEY = Deno.env.get("VAPID_PRIVATE_KEY")!;
-const CRON_SECRET = Deno.env.get("CRON_SECRET");
+
+/** Keys come from Supabase Vault (public.app_secret, callable only with the
+ *  service role), falling back to Edge Function secrets. */
+// deno-lint-ignore no-explicit-any
+async function loadKeys(admin: any) {
+  const fromVault = async (name: string) => {
+    const { data } = await admin.rpc("app_secret", { _name: name });
+    return (data as string | null) ?? undefined;
+  };
+  return {
+    vapidPublic: (await fromVault("wf_vapid_public")) ?? Deno.env.get("VAPID_PUBLIC_KEY"),
+    vapidPrivate: (await fromVault("wf_vapid_private")) ?? Deno.env.get("VAPID_PRIVATE_KEY"),
+    cronSecret: (await fromVault("wf_cron_secret")) ?? Deno.env.get("CRON_SECRET"),
+  };
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
-  if (CRON_SECRET && req.headers.get("x-cron-secret") !== CRON_SECRET) {
+  const admin = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { autoRefreshToken: false, persistSession: false } });
+  const keys = await loadKeys(admin);
+
+  // Invoked by a cron job, not a signed-in user: a shared secret is required (fails closed).
+  if (!keys.cronSecret || req.headers.get("x-cron-secret") !== keys.cronSecret) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
 
-  if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) {
+  if (!keys.vapidPublic || !keys.vapidPrivate) {
     return new Response(JSON.stringify({ error: "VAPID keys not configured" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
 
-  webpush.setVapidDetails("mailto:noreply@wealthflow.local", VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
-  const admin = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { autoRefreshToken: false, persistSession: false } });
+  webpush.setVapidDetails("mailto:noreply@wealthflow.local", keys.vapidPublic, keys.vapidPrivate);
 
   try {
     const now = new Date();

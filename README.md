@@ -150,32 +150,19 @@ New since the last round — a real, working Web Push setup, not just an in-app 
 
 **One-time setup:**
 
-1. A fresh VAPID keypair has already been generated for you:
-   - Public key — already in `.env` as `VITE_VAPID_PUBLIC_KEY` (safe to expose, it's
-     baked into the frontend build).
-   - Private key — **never put this in `.env` or commit it.** Add it as a Supabase
-     Edge Function secret instead:
-     ```bash
-     npx supabase secrets set VAPID_PRIVATE_KEY=BWGKwroS6DfJxHTmZxmrbKZd0F_iNmyxEYxYa-iUg3Q
-     npx supabase secrets set VAPID_PUBLIC_KEY=BCYJEopstLbp0m-g1CokZ-oU9pMQH0soY2QqUrzryZeuDITZ3Qy-lyppmjnRtIImn6Bad6W1x9nOuT0sV5ToRUg
-     npx supabase secrets set CRON_SECRET=$(openssl rand -hex 24)
-     ```
-     (If you'd rather generate your own keypair instead of reusing the one above —
-     reasonable, since it passed through this chat — run
-     `npx web-push generate-vapid-keys` and swap both values.)
+1. The VAPID keypair lives in Supabase Vault (secrets `wf_vapid_public`,
+   `wf_vapid_private`, `wf_cron_secret`), read by the functions through
+   `public.app_secret()` (service role only). The public key is also in `.env`
+   as `VITE_VAPID_PUBLIC_KEY` (safe to expose, it's baked into the frontend build).
+   The private key is never committed. To rotate: `npx web-push generate-vapid-keys`,
+   update the three Vault secrets and `VITE_VAPID_PUBLIC_KEY`, then redeploy.
 
 2. Deploy the function (see command above) and run `migrate.bat` (or
    `supabase db push`), which creates `push_subscriptions` and
    `debt_reminder_log`.
 
-3. Schedule it to actually run — open `supabase/cron-notifications-template.sql`,
-   fill in your `CRON_SECRET` value where marked, and paste the whole file into
-   the Supabase Dashboard → SQL Editor → Run. This schedules both the loan
-   reminder job and the budget-alert job (80%/100% of a category's monthly
-   limit) in one go. (`pg_cron` and `pg_net` are already enabled by an
-   earlier migration.) This one's a manual step deliberately — a wrong
-   secret here fails silently forever, so it's safer than baking a
-   guessable placeholder into an auto-applied migration.
+3. Scheduling is done by migration `20261215090000_push_cron_vault.sql`: both
+   jobs read the cron secret from Vault at run time, so nothing secret is in Git.
 
 4. Deploy the new function too: `npx supabase functions deploy send-budget-alerts`.
 

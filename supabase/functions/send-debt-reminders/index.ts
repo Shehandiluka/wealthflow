@@ -14,8 +14,21 @@ const REMINDER_WINDOW_DAYS = 3; // remind starting 3 days out, plus the due day 
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const VAPID_PUBLIC_KEY = Deno.env.get("VAPID_PUBLIC_KEY")!;
-const VAPID_PRIVATE_KEY = Deno.env.get("VAPID_PRIVATE_KEY")!;
+
+/** Keys come from Supabase Vault (public.app_secret, callable only with the
+ *  service role), falling back to Edge Function secrets. */
+// deno-lint-ignore no-explicit-any
+async function loadKeys(admin: any) {
+  const fromVault = async (name: string) => {
+    const { data } = await admin.rpc("app_secret", { _name: name });
+    return (data as string | null) ?? undefined;
+  };
+  return {
+    vapidPublic: (await fromVault("wf_vapid_public")) ?? Deno.env.get("VAPID_PUBLIC_KEY"),
+    vapidPrivate: (await fromVault("wf_vapid_private")) ?? Deno.env.get("VAPID_PRIVATE_KEY"),
+    cronSecret: (await fromVault("wf_cron_secret")) ?? Deno.env.get("CRON_SECRET"),
+  };
+}
 
 function nextDueInfo(dueDay: number): { daysUntil: number } {
   const now = new Date();
@@ -30,29 +43,26 @@ function nextDueInfo(dueDay: number): { daysUntil: number } {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
-  // This function has no JWT check (it's invoked by a cron job, not a signed-in user),
-  // so gate it with a shared secret instead — anyone with the URL could otherwise
-  // trigger it repeatedly.
-  const CRON_SECRET = Deno.env.get("CRON_SECRET");
-  if (CRON_SECRET && req.headers.get("x-cron-secret") !== CRON_SECRET) {
+  const admin = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { autoRefreshToken: false, persistSession: false } });
+  const keys = await loadKeys(admin);
+
+  // Invoked by a cron job, not a signed-in user: a shared secret is required (fails closed).
+  if (!keys.cronSecret || req.headers.get("x-cron-secret") !== keys.cronSecret) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
 
-  if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) {
+  if (!keys.vapidPublic || !keys.vapidPrivate) {
     return new Response(JSON.stringify({ error: "VAPID keys not configured" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
 
-  webpush.setVapidDetails("mailto:noreply@wealthflow.local", VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+  webpush.setVapidDetails("mailto:noreply@wealthflow.local", keys.vapidPublic, keys.vapidPrivate);
 
-  const admin = createClient(SUPABASE_URL, SERVICE_ROLE, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
 
   try {
     const { data: debts, error: debtsErr } = await admin
