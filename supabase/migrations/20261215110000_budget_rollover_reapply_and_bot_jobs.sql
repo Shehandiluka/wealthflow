@@ -11,7 +11,8 @@ select cron.schedule('telegram-daily-reminders', '0 6 * * *', $job$
     url := 'https://ontlcjvmztiprmzbtcmh.supabase.co/functions/v1/telegram-bot',
     headers := jsonb_build_object('Content-Type', 'application/json',
       'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'wf_cron_secret')),
-    body := '{"job":"daily"}'::jsonb);
+    body := '{"job":"daily"}'::jsonb,
+    timeout_milliseconds := 30000);
 $job$);
 
 select cron.schedule('telegram-weekly-summary', '0 18 * * 0', $job$
@@ -19,7 +20,8 @@ select cron.schedule('telegram-weekly-summary', '0 18 * * 0', $job$
     url := 'https://ontlcjvmztiprmzbtcmh.supabase.co/functions/v1/telegram-bot',
     headers := jsonb_build_object('Content-Type', 'application/json',
       'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'wf_cron_secret')),
-    body := '{"job":"weekly"}'::jsonb);
+    body := '{"job":"weekly"}'::jsonb,
+    timeout_milliseconds := 30000);
 $job$);
 
 select cron.schedule('telegram-monthly-report', '0 7 1 * *', $job$
@@ -27,5 +29,6 @@ select cron.schedule('telegram-monthly-report', '0 7 1 * *', $job$
     url := 'https://ontlcjvmztiprmzbtcmh.supabase.co/functions/v1/telegram-bot',
     headers := jsonb_build_object('Content-Type', 'application/json',
       'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'wf_cron_secret')),
-    body := '{"job":"monthly"}'::jsonb);
+    body := '{"job":"monthly"}'::jsonb,
+    timeout_milliseconds := 30000);
 $job$);
