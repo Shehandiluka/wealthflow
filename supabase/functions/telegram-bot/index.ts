@@ -76,6 +76,7 @@ type State = {
   recent?: string[]; // most-used categories, shown first on the category screen
   hints?: number[]; // recent amounts for the chosen category, offered as buttons
   browse?: string; // category screen: the main category whose subcategories are open
+  typed?: string; // digits entered on the on-screen number pad
   wantNote?: boolean; // "📝 Note" tapped on the card
 };
 
@@ -322,6 +323,21 @@ function settle(st: State, accounts: Account[]) {
   st.step = "confirm";
 }
 
+/** On-screen number pad for amount questions — no phone keyboard needed. */
+function keypad(typed: string | undefined): Button[][] {
+  const k = (t: string): Button => ({ text: t, callback_data: `kp:${t}` });
+  const value = Number(typed || "0");
+  return [
+    [k("1"), k("2"), k("3")],
+    [k("4"), k("5"), k("6")],
+    [k("7"), k("8"), k("9")],
+    [k("."), k("0"), k("000"), { text: "⌫", callback_data: "kp:del" }],
+    typed && value > 0
+      ? [{ text: `✅ ${money(value)} OK`, callback_data: "kp:ok", style: "success" }]
+      : [],
+  ].filter((r) => r.length);
+}
+
 function view(st: State, accounts: Account[], cats: Category[]): { text: string; rows: Button[][] } {
   const cancel: Button = { text: "❌ Cancel", callback_data: "x", style: "danger" };
   const from = accounts.find((a) => a.id === st.accountId);
@@ -482,8 +498,8 @@ function view(st: State, accounts: Account[], cats: Category[]): { text: string;
     return {
       text:
         `${head}\n\n✏️ ${esc(st.lbName ?? "")}ගේ ගිණුම තියෙන්නේ ${st.lbCurrency} වලින්. ` +
-        `මේ මුදල ${st.lbCurrency} වලින් කීයද? type කරලා එවන්න.`,
-      rows: [[cancel]],
+        `මේ මුදල ${st.lbCurrency} වලින් කීයද?`+`${st.typed ? `\n\n🔢 <b>${esc(st.typed)}</b>` : ""}`,
+      rows: [...keypad(st.typed), [cancel]],
     };
   }
 
@@ -497,8 +513,8 @@ function view(st: State, accounts: Account[], cats: Category[]): { text: string;
       ? [st.hints.map((h, i) => ({ text: money(h), callback_data: `am:${i}`, style: "primary" as const }))]
       : [];
     return {
-      text: `${head}\n\n✏️ මුදල type කරලා එවන්න (${cur}). Note එකත් එකට දාන්න පුළුවන්: <code>1500 keells</code>`,
-      rows: [...full, [cancel]],
+      text: `${head}\n\n🔢 මුදල (${cur}) — බොත්තම් වලින් ඔබන්න, නැත්නම් type කරන්න.${st.typed ? `\n\n🔢 <b>${esc(st.typed)}</b>` : ""}`,
+      rows: [...full, ...keypad(st.typed), [cancel]],
     };
   }
 
@@ -506,8 +522,8 @@ function view(st: State, accounts: Account[], cats: Category[]): { text: string;
     return {
       text:
         `${head}\n\n✏️ Wallet දෙකේ කරන්සි වෙනස්. <b>${esc(to?.name ?? "")}</b> එකට ලැබුණු මුදල ` +
-        `(${to?.currency ?? ""}) type කරලා එවන්න.`,
-      rows: [[cancel]],
+        `(${to?.currency ?? ""}).${st.typed ? `\n\n🔢 <b>${esc(st.typed)}</b>` : ""}`,
+      rows: [...keypad(st.typed), [cancel]],
     };
   }
 
@@ -1567,6 +1583,7 @@ async function onText(chatId: number, text: string) {
       });
       return;
     }
+    delete st.typed;
     if (st.step === "amount") {
       st.amount = n;
       // "1500 keells" answers the note question too.
@@ -1608,6 +1625,27 @@ async function onCallback(chatId: number, messageId: number, data: string) {
       text: "මේ entry එක කල් ඉකුත් වෙලා හෝ දැනටමත් save වෙලා. යට බොත්තමකින් අලුතින් පටන් ගන්න.",
     });
     return;
+  }
+
+  // Number pad: digits only update the screen; OK sets the amount.
+  if (data.startsWith("kp:") && ["amount", "received", "lb_base"].includes(st.step)) {
+    const key = data.slice(3);
+    let typed = st.typed ?? "";
+    if (key === "del") typed = typed.slice(0, -1);
+    else if (key === ".") { if (!typed.includes(".")) typed = (typed || "0") + "."; }
+    else if (key !== "ok") {
+      const dec = typed.split(".")[1];
+      if ((dec && dec.length >= 2) || typed.replace(".", "").length >= 12) return;
+      typed = typed === "" || typed === "0" ? key.replace(/^0+/, "") || "0" : typed + key;
+    }
+    if (key !== "ok") {
+      st.typed = typed;
+      await saveSession(chatId, st);
+      const accs = await loadAccounts();
+      const v = view(st, accs, []);
+      await show(chatId, v.text, v.rows, messageId);
+      return;
+    }
   }
 
   const accounts = await loadAccounts();
@@ -1743,6 +1781,20 @@ async function onCallback(chatId: number, messageId: number, data: string) {
     else st.description = "";
   } else if (data === "cn" && st.step === "confirm" && st.quick) {
     st.wantNote = true;
+  } else if (data === "kp:ok" && ["amount", "received", "lb_base"].includes(st.step)) {
+    const n = Number(st.typed);
+    if (!isFinite(n) || n <= 0) return;
+    if (st.type === "pl_pay" && st.step === "amount" && st.remaining != null && n > st.remaining + 0.004) {
+      st.typed = "";
+      await saveSession(chatId, st);
+      const v = view(st, accounts, cats);
+      await show(chatId, `${v.text}\n\n⚠️ ඉතිරිය ${money(st.remaining, st.currency)} විතරයි.`, v.rows, messageId);
+      return;
+    }
+    if (st.step === "amount") st.amount = round2(n);
+    else if (st.step === "lb_base") st.base = round2(n);
+    else st.received = round2(n);
+    delete st.typed;
   } else if (data.startsWith("am:") && st.step === "amount") {
     const h = st.hints?.[Number(data.slice(3))];
     if (h == null) return;
