@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, Clock, Inbox, Loader2, Mail, Plus, Send, Trash2, UserPlus, X } from "lucide-react";
+import { Check, Clock, Inbox, Loader2, Mail, Plus, Send, Trash2, UserPlus, Wallet, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,7 +13,7 @@ import { useAccounts } from "@/hooks/useAccounts";
 import { useExchangeRates } from "@/hooks/useExchangeRates";
 import {
   useFamily, useRequests, useInviteMember, useRemoveMember, useUpdateMember, useCreateRequest, useCancelRequest,
-  useApproveRequest, useRejectRequest, type ExpenseRequest, type FamilyMember,
+  useApproveRequest, useRejectRequest, allowanceStatus, type ExpenseRequest, type FamilyMember,
 } from "@/hooks/useFamily";
 import { useToast } from "@/hooks/use-toast";
 import { formatCurrency, Currency, EXCHANGE_RATES } from "@/lib/data";
@@ -30,6 +30,28 @@ const STATUS: Record<string, { label: string; cls: string }> = {
 function StatusPill({ status }: { status: string }) {
   const s = STATUS[status] ?? STATUS.pending;
   return <span className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${s.cls}`}>{s.label}</span>;
+}
+
+function AllowanceBar({ member, requests, compact }: { member: FamilyMember; requests: ExpenseRequest[]; compact?: boolean }) {
+  const a = allowanceStatus(member, requests);
+  if (a.limit == null) return null;
+  const cur = a.currency as Currency;
+  const pct = a.limit > 0 ? Math.min(100, (a.used / a.limit) * 100) : 100;
+  const over = (a.left ?? 0) < 0;
+  return (
+    <div className={compact ? "space-y-1" : "glass-card p-4 space-y-2"}>
+      {!compact && <p className="text-xs text-muted-foreground">This month's allowance</p>}
+      <div className="flex items-baseline justify-between gap-2">
+        <span className={`${compact ? "text-xs" : "text-xl font-bold"} font-mono ${over ? "text-destructive" : ""}`}>
+          {formatCurrency(Math.abs(a.left ?? 0), cur)} {over ? "over" : "left"}
+        </span>
+        <span className="text-[11px] text-muted-foreground font-mono">{formatCurrency(a.used, cur)} / {formatCurrency(a.limit, cur)}</span>
+      </div>
+      <div className="h-1.5 rounded-full bg-secondary overflow-hidden">
+        <div className={`h-full rounded-full ${over ? "bg-destructive" : pct > 80 ? "bg-warning" : "bg-primary"}`} style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
 }
 
 /** Family requests: members ask for money, the owner approves (paid from a wallet) or declines. */
@@ -86,6 +108,7 @@ function MemberView({ membership, requests }: { membership: FamilyMember; reques
         <h1 className="text-2xl font-display font-semibold tracking-tight">Ask {owner}</h1>
         <p className="text-sm text-muted-foreground mt-0.5">Request money for something you need. You'll see here when it's approved.</p>
       </div>
+      <AllowanceBar member={membership} requests={requests} />
       <form onSubmit={submit} className="glass-card p-4 space-y-3">
         <div className="space-y-1.5">
           <Label>What is it for?</Label>
@@ -147,6 +170,7 @@ function MemberView({ membership, requests }: { membership: FamilyMember; reques
 function OwnerView({ members, requests, showIntro }: { members: FamilyMember[]; requests: ExpenseRequest[]; showIntro: boolean }) {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [deciding, setDeciding] = useState<ExpenseRequest | null>(null);
+  const [allowanceFor, setAllowanceFor] = useState<FamilyMember | null>(null);
   const [tab, setTab] = useState("pending");
   const remove = useRemoveMember();
   const memberOf = (id: string) => members.find((m) => m.id === id);
@@ -174,13 +198,18 @@ function OwnerView({ members, requests, showIntro }: { members: FamilyMember[]; 
             {members.map((m) => (
               <div key={m.id} className="flex items-center gap-3 py-2.5">
                 <span className="h-9 w-9 rounded-full bg-primary/15 text-primary grid place-items-center text-sm font-semibold shrink-0">{m.display_name.slice(0, 1).toUpperCase()}</span>
-                <div className="flex-1 min-w-0">
+                <div className="flex-1 min-w-0 space-y-1">
                   <p className="text-sm font-medium truncate">{m.display_name}</p>
                   <p className="text-[11px] text-muted-foreground truncate flex items-center gap-1">
                     {m.member_user_id ? <Check className="h-3 w-3 text-success" /> : <Mail className="h-3 w-3" />}
                     {m.member_email}{m.member_user_id ? "" : " · waiting for them to sign in"}
                   </p>
+                  <AllowanceBar member={m} requests={requests} compact />
                 </div>
+                <Button size="icon" variant="ghost" className="h-10 w-10 text-muted-foreground" aria-label={`Monthly allowance for ${m.display_name}`}
+                  onClick={() => setAllowanceFor(m)}>
+                  <Wallet className="h-4 w-4" />
+                </Button>
                 <Button size="icon" variant="ghost" className="h-10 w-10 text-muted-foreground" aria-label={`Remove ${m.display_name}`}
                   onClick={() => { if (confirm(`Remove ${m.display_name}? Their past requests are removed too.`)) remove.mutate(m.id); }}>
                   <Trash2 className="h-4 w-4" />
@@ -224,7 +253,8 @@ function OwnerView({ members, requests, showIntro }: { members: FamilyMember[]; 
       )}
 
       {inviteOpen && <InviteDialog onClose={() => setInviteOpen(false)} />}
-      {deciding && <DecideDialog request={deciding} member={memberOf(deciding.member_id)} onClose={() => setDeciding(null)} />}
+      {deciding && <DecideDialog request={deciding} member={memberOf(deciding.member_id)} requests={requests} onClose={() => setDeciding(null)} />}
+      {allowanceFor && <AllowanceDialog member={allowanceFor} onClose={() => setAllowanceFor(null)} />}
     </section>
   );
 }
@@ -271,7 +301,46 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function DecideDialog({ request, member, onClose }: { request: ExpenseRequest; member: FamilyMember | undefined; onClose: () => void }) {
+function AllowanceDialog({ member, onClose }: { member: FamilyMember; onClose: () => void }) {
+  const update = useUpdateMember();
+  const { toast } = useToast();
+  const [amount, setAmount] = useState(member.monthly_allowance != null ? String(member.monthly_allowance) : "");
+  const [currency, setCurrency] = useState(member.allowance_currency || "LKR");
+  const save = async (limit: number | null) => {
+    try {
+      await update.mutateAsync({ id: member.id, monthly_allowance: limit, allowance_currency: currency });
+      toast({ title: limit == null ? "Allowance removed" : "Allowance saved" });
+      onClose();
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
+    }
+  };
+  return (
+    <ResponsiveDialog open onOpenChange={(o) => !o && onClose()}>
+      <ResponsiveDialogContent className="glass-card border-glass-border">
+        <ResponsiveDialogHeader><ResponsiveDialogTitle>{member.display_name}'s monthly allowance</ResponsiveDialogTitle></ResponsiveDialogHeader>
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); const n = parseFloat(amount); if (n > 0) save(n); }}>
+          <p className="text-xs text-muted-foreground">
+            {member.display_name} sees how much is left this month. Approved requests count against it; it starts again on the 1st.
+          </p>
+          <div className="grid grid-cols-[1fr_auto] gap-2 items-end">
+            <div className="space-y-1.5">
+              <Label>Amount per month</Label>
+              <Input type="number" step="0.01" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} className="bg-secondary font-mono" />
+            </div>
+            <ToggleSelect value={currency} onValueChange={setCurrency} options={[{ value: "LKR", label: "Rs." }, { value: "ILS", label: "₪" }]} />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Button type="button" variant="outline" disabled={update.isPending || member.monthly_allowance == null} onClick={() => save(null)}>No limit</Button>
+            <Button type="submit" disabled={update.isPending || !(parseFloat(amount) > 0)}>Save</Button>
+          </div>
+        </form>
+      </ResponsiveDialogContent>
+    </ResponsiveDialog>
+  );
+}
+
+function DecideDialog({ request, member, requests, onClose }: { request: ExpenseRequest; member: FamilyMember | undefined; requests: ExpenseRequest[]; onClose: () => void }) {
   const { data: accounts = [] } = useAccounts();
   const { data: rates } = useExchangeRates();
   const approve = useApproveRequest();
@@ -314,6 +383,18 @@ function DecideDialog({ request, member, onClose }: { request: ExpenseRequest; m
       <ResponsiveDialogContent className="glass-card border-glass-border">
         <ResponsiveDialogHeader><ResponsiveDialogTitle>{member?.display_name ?? "Request"}</ResponsiveDialogTitle></ResponsiveDialogHeader>
         <div className="space-y-4">
+          {member && (() => {
+            const a = allowanceStatus(member, requests);
+            if (a.limit == null) return null;
+            const willUse = acc && acc.currency === a.currency ? finalAmount : request.currency === a.currency ? Number(request.amount) : 0;
+            const after = (a.left ?? 0) - willUse;
+            return (
+              <p className={`text-xs rounded-lg p-3 ${after < 0 ? "bg-destructive/10 text-destructive" : "bg-secondary/50 text-muted-foreground"}`}>
+                Allowance left this month: {formatCurrency(a.left ?? 0, a.currency as Currency)}
+                {after < 0 ? ` — approving goes ${formatCurrency(-after, a.currency as Currency)} over.` : ` → ${formatCurrency(after, a.currency as Currency)} after this.`}
+              </p>
+            );
+          })()}
           <div className="rounded-xl bg-secondary/50 p-4">
             <p className="text-sm">{request.description}</p>
             <p className="text-2xl font-bold font-mono mt-1">{formatCurrency(Number(request.amount), request.currency as Currency)}</p>

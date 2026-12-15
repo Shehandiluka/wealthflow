@@ -1,3 +1,4 @@
+import { ProjectPicker } from "@/components/projects/ProjectPicker";
 import { ArrowDownLeft, ArrowUpRight, ArrowRightLeft, Pencil, Trash2, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -119,6 +120,7 @@ export function TransactionDetails({ transaction: tx, open, onOpenChange, onEdit
             )}
             {charge > 0 && <Row label="Fee / charge" value={formatCurrency(charge, toCur)} />}
             {isTransfer && <Row label="Received" value={formatCurrency(received, toCur)} />}
+            {tx.type === "expense" && <ProjectPicker tx={tx} />}
           </div>
 
           {/* Net impact */}

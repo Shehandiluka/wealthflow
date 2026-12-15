@@ -2,6 +2,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AppSidebar } from "@/components/AppSidebar";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { QuickNoteFab } from "@/components/dashboard/QuickNoteFab";
+import { OfflineSync } from "@/components/OfflineSync";
+import { NativeBridge } from "@/components/NativeBridge";
 import { OnboardingGuide } from "@/components/OnboardingGuide";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -59,10 +61,12 @@ export function AppLayout({ children }: AppLayoutProps) {
     <div className="flex min-h-screen w-full bg-background">
       <AppSidebar />
       <main className="flex-1 min-w-0 overflow-x-clip pb-[calc(9rem+env(safe-area-inset-bottom,0px))] md:pb-24 pt-[env(safe-area-inset-top,0px)]">
+        <OfflineSync />
         {children}
       </main>
       <MobileBottomNav />
       <QuickNoteFab />
+      <NativeBridge />
       {hasSeenOnboarding === false && !family?.memberships.length && <OnboardingGuide onComplete={dismissOnboarding} />}
     </div>
   );

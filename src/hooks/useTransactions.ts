@@ -1,4 +1,5 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, QueryClient } from "@tanstack/react-query";
+import { dequeue, enqueue, isNetworkError, isOffline, newId, readQueue, type QueuedTransaction } from "@/lib/offline";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Tables, TablesInsert } from "@/integrations/supabase/types";
@@ -103,25 +104,77 @@ export function useCreateTransaction() {
   const qc = useQueryClient();
   const { user } = useAuth();
   return useMutation({
+    // Run even without signal: offline entries go to the local queue instead of hanging.
+    networkMode: "always",
     mutationFn: async (tx: Omit<TablesInsert<"transactions">, "user_id">) => {
-      const { data, error } = await supabase
-        .from("transactions")
-        .insert({ ...tx, user_id: user!.id })
-        .select()
-        .single();
-      if (error) throw error;
+      // A client-made id lets an offline entry be retried safely: if the first
+      // try reached the server, the retry hits a duplicate key instead of a copy.
+      const row = { ...tx, id: tx.id ?? newId(), user_id: user!.id } as QueuedTransaction;
+
+      if (isOffline()) return queueOffline(qc, row);
+
+      const { data, error } = await supabase.from("transactions").insert(row).select().single();
+      if (error) {
+        if (isNetworkError(error)) return queueOffline(qc, row);
+        throw error;
+      }
 
       // Apply balance effect
       await applyTransactionBalance(data as Transaction);
 
       return data;
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
+      if ((data as { __offline?: boolean })?.__offline) return;
       qc.invalidateQueries({ queryKey: ["transactions"] });
       qc.invalidateQueries({ queryKey: ["accounts"] });
       qc.invalidateQueries({ queryKey: ["debts"] });
     },
   });
+}
+
+/** Keep a new transaction locally and show it (and its wallet effect) right away. */
+function queueOffline(qc: QueryClient, row: QueuedTransaction) {
+  enqueue(row);
+  const now = new Date().toISOString();
+  const local = { created_at: now, updated_at: now, ...row, __offline: true } as unknown as Transaction;
+  qc.setQueriesData<Transaction[]>({ queryKey: ["transactions"] }, (old) => (old ? [local, ...old] : old));
+  const amount = Number(row.amount) || 0;
+  const sign = row.type === "income" ? 1 : -1;
+  qc.setQueriesData<Array<{ id: string; balance: number }>>({ queryKey: ["accounts"] }, (old) =>
+    old?.map((a) => {
+      let b = Number(a.balance);
+      if (a.id === row.account_id) b += amount * sign;
+      if (row.type === "transfer" && a.id === row.to_account_id)
+        b += amount * (row.exchange_rate || 1) - (row.transfer_charge || 0);
+      return b === Number(a.balance) ? a : { ...a, balance: Math.round(b * 100) / 100 };
+    }),
+  );
+  return local;
+}
+
+/**
+ * Push queued offline transactions to the server. A duplicate key means the
+ * row already reached the server earlier but its balance step never ran
+ * (that only happens after the insert returns), so the balance is applied then.
+ */
+export async function flushOfflineQueue(userId: string): Promise<number> {
+  let done = 0;
+  for (const row of readQueue(userId)) {
+    const { data, error } = await supabase.from("transactions").insert(row).select().single();
+    let saved = data as Transaction | null;
+    if (error) {
+      if (error.code !== "23505") {
+        if (isNetworkError(error)) break; // still no signal — try again later
+        throw error;
+      }
+      saved = await fetchCurrentTransaction(row.id);
+    }
+    await applyTransactionBalance(saved!);
+    dequeue(row.id);
+    done++;
+  }
+  return done;
 }
 
 export function useUpdateTransaction() {

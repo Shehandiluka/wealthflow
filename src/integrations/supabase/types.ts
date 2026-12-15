@@ -330,6 +330,7 @@ export type Database = {
           account_id: string | null
           amount: number
           approved_amount: number | null
+          approved_currency: string | null
           created_at: string
           currency: string
           decided_at: string | null
@@ -348,6 +349,7 @@ export type Database = {
           account_id?: string | null
           amount: number
           approved_amount?: number | null
+          approved_currency?: string | null
           created_at?: string
           currency?: string
           decided_at?: string | null
@@ -365,6 +367,7 @@ export type Database = {
           account_id?: string | null
           amount?: number
           approved_amount?: number | null
+          approved_currency?: string | null
           created_at?: string
           currency?: string
           decided_at?: string | null
@@ -404,33 +407,39 @@ export type Database = {
       }
       family_members: {
         Row: {
+          allowance_currency: string
           created_at: string
           default_category: string
           display_name: string
           id: string
           member_email: string
           member_user_id: string | null
+          monthly_allowance: number | null
           owner_id: string
           owner_name: string
         }
         ComputedFields: never
         Insert: {
+          allowance_currency?: string
           created_at?: string
           default_category?: string
           display_name: string
           id?: string
           member_email: string
           member_user_id?: string | null
+          monthly_allowance?: number | null
           owner_id?: string
           owner_name?: string
         }
         Update: {
+          allowance_currency?: string
           created_at?: string
           default_category?: string
           display_name?: string
           id?: string
           member_email?: string
           member_user_id?: string | null
+          monthly_allowance?: number | null
           owner_id?: string
           owner_name?: string
         }
@@ -785,6 +794,88 @@ export type Database = {
           has_seen_onboarding?: boolean
           id?: string
           pin_hash?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      project_phases: {
+        Row: {
+          budget: number
+          created_at: string
+          id: string
+          name: string
+          project_id: string
+          sort_order: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          budget?: number
+          created_at?: string
+          id?: string
+          name: string
+          project_id: string
+          sort_order?: number
+          user_id?: string
+        }
+        Update: {
+          budget?: number
+          created_at?: string
+          id?: string
+          name?: string
+          project_id?: string
+          sort_order?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_phases_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      projects: {
+        Row: {
+          budget: number
+          created_at: string
+          currency: string
+          id: string
+          name: string
+          notes: string
+          start_date: string | null
+          status: string
+          target_date: string | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          budget?: number
+          created_at?: string
+          currency?: string
+          id?: string
+          name: string
+          notes?: string
+          start_date?: string | null
+          status?: string
+          target_date?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          budget?: number
+          created_at?: string
+          currency?: string
+          id?: string
+          name?: string
+          notes?: string
+          start_date?: string | null
+          status?: string
+          target_date?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -1199,6 +1290,8 @@ export type Database = {
           id: string
           investment_id: string | null
           is_interest_payment: boolean
+          project_id: string | null
+          project_phase_id: string | null
           to_account_id: string | null
           transfer_charge: number | null
           trip_id: string | null
@@ -1219,6 +1312,8 @@ export type Database = {
           id?: string
           investment_id?: string | null
           is_interest_payment?: boolean
+          project_id?: string | null
+          project_phase_id?: string | null
           to_account_id?: string | null
           transfer_charge?: number | null
           trip_id?: string | null
@@ -1238,6 +1333,8 @@ export type Database = {
           id?: string
           investment_id?: string | null
           is_interest_payment?: boolean
+          project_id?: string | null
+          project_phase_id?: string | null
           to_account_id?: string | null
           transfer_charge?: number | null
           trip_id?: string | null
@@ -1264,6 +1361,20 @@ export type Database = {
             columns: ["investment_id"]
             isOneToOne: false
             referencedRelation: "investments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transactions_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transactions_project_phase_id_fkey"
+            columns: ["project_phase_id"]
+            isOneToOne: false
+            referencedRelation: "project_phases"
             referencedColumns: ["id"]
           },
           {

@@ -17,7 +17,7 @@ const tx = (over: Partial<Transaction>): Transaction => ({
   id: "t1", user_id: "u", account_id: "A", to_account_id: null, type: "expense", amount: 100,
   currency: "LKR", category: "Food", description: "", date: "2026-12-15", created_at: "",
   exchange_rate: null, transfer_charge: 0, trip_id: null, debt_id: null, investment_id: null,
-  is_interest_payment: false, ...over,
+  is_interest_payment: false, project_id: null, project_phase_id: null, ...over,
 });
 
 /** Net change per account / debt from the recorded RPC calls. */

@@ -2,7 +2,10 @@ import { useEffect, useState, useCallback, lazy, Suspense } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
+import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
+import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister";
+import { QUERY_CACHE_KEY } from "@/lib/offline";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
@@ -37,6 +40,7 @@ const Remittances = lazy(() => import("./pages/Remittances"));
 const PaydayPlan = lazy(() => import("./pages/PaydayPlan"));
 const Requests = lazy(() => import("./pages/Requests"));
 const Statement = lazy(() => import("./pages/Statement"));
+const Projects = lazy(() => import("./pages/Projects"));
 
 function RouteLoader() {
   return (
@@ -46,7 +50,20 @@ function RouteLoader() {
   );
 }
 
-const queryClient = new QueryClient();
+const WEEK = 7 * 24 * 60 * 60 * 1000;
+// Data stays on the phone for a week so the app opens with your numbers even
+// without signal; it refreshes from the server as soon as there's a connection.
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: { gcTime: WEEK, networkMode: "offlineFirst" },
+    mutations: { networkMode: "always" },
+  },
+});
+const persister = createSyncStoragePersister({
+  storage: typeof window !== "undefined" ? window.localStorage : undefined,
+  key: QUERY_CACHE_KEY,
+  throttleTime: 2000,
+});
 
 // PIN-unlock is remembered per signed-in user for the lifetime of this browser
 // tab (sessionStorage, not localStorage) — so refreshing or navigating around
@@ -137,6 +154,8 @@ function AppRoutes() {
                   <Route path="/payday" element={<PaydayPlan />} />
                   <Route path="/requests" element={<Requests />} />
                   <Route path="/statement/:month?" element={<Statement />} />
+                  <Route path="/projects" element={<Projects />} />
+                  <Route path="/projects/:id" element={<Projects />} />
                   <Route path="*" element={<NotFound />} />
                 </Routes>
               </Suspense>
@@ -150,7 +169,7 @@ function AppRoutes() {
 }
 
 const App = () => (
-  <QueryClientProvider client={queryClient}>
+  <PersistQueryClientProvider client={queryClient} persistOptions={{ persister, maxAge: WEEK, buster: "v1" }}>
     <ThemeProvider>
       <TooltipProvider>
         <Toaster />
@@ -162,7 +181,7 @@ const App = () => (
         </BrowserRouter>
       </TooltipProvider>
     </ThemeProvider>
-  </QueryClientProvider>
+  </PersistQueryClientProvider>
 );
 
 export default App;

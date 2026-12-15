@@ -999,10 +999,23 @@ async function onBill(chatId: number, messageId: number, action: string, id: str
 async function requestMessage(id: string): Promise<{ text: string; rows: Button[][] } | null> {
   const { data: r } = await admin.from("expense_requests").select("*").eq("id", id).eq("owner_id", USER_ID).maybeSingle();
   if (!r) return null;
-  const { data: m } = await admin.from("family_members").select("display_name, default_category").eq("id", r.member_id).maybeSingle();
+  const { data: m } = await admin.from("family_members").select("display_name, default_category, monthly_allowance, allowance_currency").eq("id", r.member_id).maybeSingle();
   const who = esc(m?.display_name ?? "Family");
+  let allowance = "";
+  if (m?.monthly_allowance != null) {
+    // Same rule as the app: requests approved this calendar month, in the allowance currency.
+    const monthStart = `${(await todayForUser()).slice(0, 7)}-01`;
+    const { data: done } = await admin.from("expense_requests")
+      .select("amount, currency, approved_amount, approved_currency")
+      .eq("member_id", r.member_id).eq("status", "approved").gte("decided_at", monthStart);
+    const cur = m.allowance_currency || "LKR";
+    const used = ((done ?? []) as Tx[]).reduce((t, x) =>
+      t + (x.approved_currency === cur && x.approved_amount != null ? Number(x.approved_amount) : x.currency === cur ? Number(x.amount) : 0), 0);
+    const left = Number(m.monthly_allowance) - used;
+    allowance = `\n💳 මේ මාසේ allowance එකේ ඉතුරු: ${money(round2(left), cur)}` + (r.currency === cur && Number(r.amount) > left ? " ⚠️ මේක ඒකට වඩා වැඩියි" : "");
+  }
   const head = `🙋 <b>${who}</b> සල්ලි ඉල්ලනවා\n\n${esc(r.description)}\n<b>${money(Number(r.amount), r.currency)}</b>` +
-    (r.needed_by ? `\nඕන දිනය: ${shortDate(r.needed_by)}` : "");
+    (r.needed_by ? `\nඕන දිනය: ${shortDate(r.needed_by)}` : "") + allowance;
   if (r.status !== "pending") {
     return { text: `${head}\n\n${r.status === "approved" ? "✅ Approve කරලා ඉවරයි" : r.status === "rejected" ? "❌ Decline කළා" : "Cancel කරලා"}`, rows: [[{ text: "☰ Menu", callback_data: "m" }]] };
   }
@@ -1032,7 +1045,7 @@ async function onRequest(chatId: number, messageId: number, data: string) {
     if (!account || account.currency !== r.currency) throw new Error("wallet mismatch");
     // Claim first so the app and the bot can't both approve it.
     const { data: claimed } = await admin.from("expense_requests")
-      .update({ status: "approved", decided_at: now, account_id: account.id, approved_amount: r.amount })
+      .update({ status: "approved", decided_at: now, account_id: account.id, approved_amount: r.amount, approved_currency: account.currency })
       .eq("id", id).eq("status", "pending").select("id");
     if (claimed?.length) {
       const { data: m } = await admin.from("family_members").select("display_name, default_category").eq("id", r.member_id).maybeSingle();
@@ -1044,7 +1057,7 @@ async function onRequest(chatId: number, messageId: number, data: string) {
         });
         await admin.from("expense_requests").update({ transaction_id: txId }).eq("id", id);
       } catch (e) {
-        await admin.from("expense_requests").update({ status: "pending", decided_at: null, account_id: null, approved_amount: null }).eq("id", id);
+        await admin.from("expense_requests").update({ status: "pending", decided_at: null, account_id: null, approved_amount: null, approved_currency: null }).eq("id", id);
         throw e;
       }
     }

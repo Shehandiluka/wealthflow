@@ -1,6 +1,9 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { useQueryClient } from "@tanstack/react-query";
+import { QUERY_CACHE_KEY } from "@/lib/offline";
+import { clearWidget } from "@/lib/widget";
 
 interface AuthContextType {
   session: Session | null;
@@ -17,6 +20,7 @@ const AuthContext = createContext<AuthContextType>({
 });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const qc = useQueryClient();
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -43,6 +47,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .filter((k) => k.startsWith("wealthflow_pin_unlocked_"))
       .forEach((k) => sessionStorage.removeItem(k));
     await supabase.auth.signOut();
+    // Don't leave the last user's money data cached on the device.
+    try {
+      localStorage.removeItem(QUERY_CACHE_KEY);
+    } catch {
+      /* ignore */
+    }
+    qc.clear();
+    void clearWidget();
   };
 
   return (

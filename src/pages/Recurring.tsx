@@ -1,3 +1,4 @@
+import { DetectedSubscriptions } from "@/components/recurring/DetectedSubscriptions";
 import { toLocalISODate, errorMessage } from "@/lib/utils";
 import { useState } from "react";
 import { motion } from "framer-motion";
@@ -212,6 +213,8 @@ const RecurringPage = () => {
           </ResponsiveDialog>
         </div>
       </div>
+
+      <DetectedSubscriptions />
 
       {items.length === 0 ? (
         <div className="glass-card p-8 text-center text-muted-foreground">

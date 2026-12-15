@@ -15,6 +15,7 @@ on:
       - package.json
       - capacitor.config.ts
       - resources/**
+      - ios-widget/**
       - .github/workflows/ios-ipa.yml
 
 permissions:
@@ -41,12 +42,32 @@ jobs:
           npx capacitor-assets generate --ios --assetPath resources
           npx cap sync ios
 
+      - name: Home-screen widget + wealthflow:// links
+        run: |
+          cp ios-widget/App/*.swift ios-widget/Shared.swift ios/App/App/
+          mkdir -p ios/App/WealthFlowWidget
+          cp ios-widget/WealthFlowWidget/* ios-widget/Shared.swift ios/App/WealthFlowWidget/
+          # Capacitor's view controller → ours, which registers the WidgetBridge plugin.
+          sed -i '' 's/customClass="CAPBridgeViewController" customModule="Capacitor"/customClass="MainViewController" customModule="App" customModuleProvider="target"/' ios/App/App/Base.lproj/Main.storyboard
+          grep -q MainViewController ios/App/App/Base.lproj/Main.storyboard
+          PLIST=ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0 dict" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLName string com.swiftlk.wealthflow" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string wealthflow" "$PLIST"
+          gem list -i xcodeproj >/dev/null || sudo gem install xcodeproj --no-document
+          cd ios/App && ruby ../../ios-widget/add_widget.rb
+
       - name: App version
         run: |
           PLIST=ios/App/App/Info.plist
           /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 1.0.${{ github.run_number }}" "$PLIST"
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" "$PLIST"
           /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$PLIST" || true
+          W=ios/App/WealthFlowWidget/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 1.0.${{ github.run_number }}" "$W"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" "$W"
 
       - name: Build (unsigned)
         run: |
@@ -61,6 +82,14 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/out/Payload"
           cp -R "$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app" "$RUNNER_TEMP/out/Payload/"
+          APP="$RUNNER_TEMP/out/Payload/App.app"
+          ls "$APP/PlugIns"
+          # Ad-hoc signature carrying the App Group entitlement, so SideStore /
+          # AltStore set up the storage the app and the widget share.
+          find "$APP/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -exec codesign -f -s - {} \; 2>/dev/null || true
+          codesign -f -s - --entitlements ios-widget/WealthFlowWidget/WealthFlowWidget.entitlements "$APP/PlugIns/WealthFlowWidget.appex"
+          codesign -f -s - --entitlements ios-widget/App/App.entitlements "$APP"
+          codesign -d --entitlements - "$APP" | tail -5
           cd "$RUNNER_TEMP/out" && zip -qry WealthFlow.ipa Payload
           ls -l WealthFlow.ipa
 

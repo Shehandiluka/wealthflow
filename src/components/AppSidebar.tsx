@@ -19,6 +19,7 @@ import {
   Moon,
   PiggyBank,
   CalendarCheck,
+  Hammer,
   Send,
   Inbox,
 } from "lucide-react";
@@ -40,6 +41,7 @@ const navGroups = [
       { title: "Analytics", url: "/analytics", icon: BarChart3 },
       { title: "Budgets", url: "/budgets", icon: Target },
       { title: "Payday plan", url: "/payday", icon: CalendarCheck },
+      { title: "Projects", url: "/projects", icon: Hammer },
       { title: "Money sent home", url: "/remittances", icon: Send },
       { title: "Family requests", url: "/requests", icon: Inbox },
     ],

@@ -14,6 +14,7 @@ import { PullToRefreshWrapper } from "@/components/PullToRefreshWrapper";
 import { QuickNoteDraft } from "@/components/dashboard/QuickNoteDraft";
 import { DraftReminderBanner } from "@/components/dashboard/DraftReminderBanner";
 import { FamilyRequestsBanner } from "@/components/dashboard/FamilyRequestsBanner";
+import { MonthEndForecast } from "@/components/dashboard/MonthEndForecast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { Sun, Moon } from "lucide-react";
@@ -63,6 +64,7 @@ const Dashboard = () => {
           <section aria-labelledby="insights-heading" className="flex flex-col gap-6 min-w-0">
             <h2 id="insights-heading" className="sr-only">Budgets, upcoming payments and insights</h2>
             <BudgetAlerts />
+            <MonthEndForecast />
             <UpcomingRecurring />
             <BudgetSummary />
             <SpendingChart />
