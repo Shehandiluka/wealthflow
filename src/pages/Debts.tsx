@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { cn, toLocalISODate } from "@/lib/utils";
+import { cn, toLocalISODate, errorMessage } from "@/lib/utils";
 import { SwipeToDelete } from "@/components/SwipeToDelete";
 import { RecordPaymentDialog } from "@/components/debts/RecordPaymentDialog";
 import {
@@ -115,7 +115,7 @@ const DebtsPage = () => {
         interest_kind: interestKind === "none" ? null : interestKind,
         interest_value: interestKind === "none" ? null : parseFloat(interestValue) || 0,
         interest_period: interestKind === "none" ? null : "monthly",
-      } as any);
+      });
 
       // Auto-create monthly recurring EMI when an EMI amount is set (principal only —
       // interest is recorded separately each month from the debt card's Pay button)
@@ -136,8 +136,8 @@ const DebtsPage = () => {
               description: `EMI — ${name}`,
               frequency: "monthly",
               next_due: toLocalISODate(next),
-              debt_id: (created as any).id,
-            } as any);
+              debt_id: created.id,
+            });
           } catch (e) { /* non-blocking */ }
         }
       }
@@ -146,8 +146,8 @@ const DebtsPage = () => {
       setName(""); setTotal(""); setRemaining(""); setEmi(""); setDescription("");
       setInterestKind("none"); setInterestValue("");
       toast({ title: "Debt added!", description: emiAmount > 0 ? "Monthly EMI scheduled automatically." : undefined });
-    } catch (error: any) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Error", description: errorMessage(error), variant: "destructive" });
     }
   };
 
@@ -187,12 +187,12 @@ const DebtsPage = () => {
           interest_kind: eInterestKind === "none" ? null : eInterestKind,
           interest_value: eInterestKind === "none" ? null : parseFloat(eInterestValue) || 0,
           interest_period: eInterestKind === "none" ? null : "monthly",
-        } as any,
+        },
       });
       setEditOpen(false);
       toast({ title: "Debt updated!" });
-    } catch (error: any) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Error", description: errorMessage(error), variant: "destructive" });
     }
   };
 

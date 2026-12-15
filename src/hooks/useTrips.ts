@@ -36,7 +36,7 @@ export function useTrips() {
     queryKey: ["trips", user?.id],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("trips" as any)
+        .from("trips")
         .select("*")
         .order("start_date", { ascending: false });
       if (error) throw error;
@@ -52,7 +52,7 @@ export function useTrip(tripId: string | null) {
     queryKey: ["trip", tripId],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("trips" as any)
+        .from("trips")
         .select("*")
         .eq("id", tripId!)
         .single();
@@ -69,8 +69,8 @@ export function useCreateTrip() {
   return useMutation({
     mutationFn: async (trip: Omit<Trip, "id" | "user_id" | "created_at" | "updated_at">) => {
       const { data, error } = await supabase
-        .from("trips" as any)
-        .insert({ ...trip, user_id: user!.id } as any)
+        .from("trips")
+        .insert({ ...trip, user_id: user!.id })
         .select()
         .single();
       if (error) throw error;
@@ -85,8 +85,8 @@ export function useUpdateTrip() {
   return useMutation({
     mutationFn: async ({ id, ...updates }: Partial<Trip> & { id: string }) => {
       const { error } = await supabase
-        .from("trips" as any)
-        .update(updates as any)
+        .from("trips")
+        .update(updates)
         .eq("id", id);
       if (error) throw error;
     },
@@ -98,7 +98,7 @@ export function useDeleteTrip() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("trips" as any).delete().eq("id", id);
+      const { error } = await supabase.from("trips").delete().eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -114,7 +114,7 @@ export function useTripPlannedExpenses(tripId: string | null) {
     queryKey: ["trip-planned-expenses", tripId],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("trip_planned_expenses" as any)
+        .from("trip_planned_expenses")
         .select("*")
         .eq("trip_id", tripId!)
         .order("day_number", { ascending: true });
@@ -131,8 +131,8 @@ export function useCreatePlannedExpense() {
   return useMutation({
     mutationFn: async (expense: Omit<TripPlannedExpense, "id" | "user_id" | "created_at" | "updated_at">) => {
       const { data, error } = await supabase
-        .from("trip_planned_expenses" as any)
-        .insert({ ...expense, user_id: user!.id } as any)
+        .from("trip_planned_expenses")
+        .insert({ ...expense, user_id: user!.id })
         .select()
         .single();
       if (error) throw error;
@@ -146,7 +146,7 @@ export function useDeletePlannedExpense() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, tripId }: { id: string; tripId: string }) => {
-      const { error } = await supabase.from("trip_planned_expenses" as any).delete().eq("id", id);
+      const { error } = await supabase.from("trip_planned_expenses").delete().eq("id", id);
       if (error) throw error;
       return tripId;
     },
@@ -159,9 +159,9 @@ export function useTripTransactions(tripId: string | null) {
   return useQuery({
     queryKey: ["trip-transactions", tripId],
     queryFn: async () => {
-      const { data, error } = await (supabase
+      const { data, error } = await supabase
         .from("transactions")
-        .select("*") as any)
+        .select("*")
         .eq("trip_id", tripId!)
         .order("date", { ascending: false });
       if (error) throw error;

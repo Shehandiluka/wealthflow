@@ -1,4 +1,4 @@
-import { toLocalISODate } from "@/lib/utils";
+import { toLocalISODate, errorMessage } from "@/lib/utils";
 import { motion } from "framer-motion";
 import { TrendingUp, TrendingDown, Gem, Landmark, BarChart3, Plus, Loader2, X, Settings2, History, Trash2 } from "lucide-react";
 import { formatCurrency, Currency, CURRENCY_SYMBOLS } from "@/lib/data";
@@ -61,8 +61,8 @@ function ContributeDialog({ investment, open, onOpenChange }: { investment: Inve
       setAmount(""); setValueChange(""); setNote("");
       onOpenChange(false);
       toast({ title: "Investment updated!" });
-    } catch (error: any) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Error", description: errorMessage(error), variant: "destructive" });
     }
   };
 
@@ -172,8 +172,8 @@ const InvestmentsPage = () => {
       setAddOpen(false);
       setName(""); setInvested(""); setValue("");
       toast({ title: "Investment added!" });
-    } catch (error: any) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Error", description: errorMessage(error), variant: "destructive" });
     }
   };
 
@@ -184,8 +184,8 @@ const InvestmentsPage = () => {
       await createType.mutateAsync(newTypeName);
       setNewTypeName("");
       toast({ title: "Type added!" });
-    } catch (error: any) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Error", description: errorMessage(error), variant: "destructive" });
     }
   };
 
@@ -345,7 +345,7 @@ const InvestmentsPage = () => {
                       <AlertDialogCancel>Cancel</AlertDialogCancel>
                       <AlertDialogAction
                         onClick={() => deleteInvestment.mutate(inv.id, {
-                          onError: (err: any) => toast({ title: "Error", description: err.message, variant: "destructive" }),
+                          onError: (err: unknown) => toast({ title: "Error", description: errorMessage(err), variant: "destructive" }),
                         })}
                         className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                       >

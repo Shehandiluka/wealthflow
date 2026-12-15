@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { formatCurrency, Currency } from "@/lib/data";
 import { useConvertToBase } from "@/hooks/useExchangeRates";
 import { toLocalYearMonth } from "@/lib/utils";
+import { isSpending, isEarning } from "@/lib/flows";
 
 export function SmartInsights() {
   const { data: transactions = [] } = useTransactions();
@@ -19,7 +20,7 @@ export function SmartInsights() {
     const month = toLocalYearMonth(now);
     const prevMonth = toLocalYearMonth(new Date(now.getFullYear(), now.getMonth() - 1, 1));
     const sum = (type: string, m: string) => transactions
-      .filter((t) => t.type === type && t.date.startsWith(m))
+      .filter((t) => (type === "expense" ? isSpending(t) : isEarning(t)) && t.date.startsWith(m))
       .reduce((s, t) => s + convert(t.amount, t.currency as Currency), 0);
 
     const spent = sum("expense", month);
@@ -34,7 +35,7 @@ export function SmartInsights() {
     }
 
     const cats = new Map<string, number>();
-    transactions.filter((t) => t.type === "expense" && t.date.startsWith(month)).forEach((t) => {
+    transactions.filter((t) => isSpending(t) && t.date.startsWith(month)).forEach((t) => {
       const main = (t.category || "Other").split(" > ")[0];
       cats.set(main, (cats.get(main) || 0) + convert(t.amount, t.currency as Currency));
     });
@@ -44,7 +45,7 @@ export function SmartInsights() {
     // Pace vs last month, at the same day of the month.
     const day = now.getDate();
     const prevSoFar = transactions
-      .filter((t) => t.type === "expense" && t.date.startsWith(prevMonth) && Number(t.date.slice(8, 10)) <= day)
+      .filter((t) => isSpending(t) && t.date.startsWith(prevMonth) && Number(t.date.slice(8, 10)) <= day)
       .reduce((s, t) => s + convert(t.amount, t.currency as Currency), 0);
     if (prevSoFar > 0 && spent > 0) {
       const diff = Math.round(((spent - prevSoFar) / prevSoFar) * 100);

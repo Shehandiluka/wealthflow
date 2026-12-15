@@ -1,4 +1,4 @@
-import { toLocalISODate } from "@/lib/utils";
+import { toLocalISODate, errorMessage } from "@/lib/utils";
 import { useState, useRef } from "react";
 import { Camera, Loader2, Check, X, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -78,8 +78,8 @@ export function ReceiptScanner() {
 
       setExtracted(data);
       setStep("review");
-    } catch (err: any) {
-      toast({ title: "Scan failed", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Scan failed", description: errorMessage(err), variant: "destructive" });
       setStep("upload");
     }
   };
@@ -101,8 +101,8 @@ export function ReceiptScanner() {
       checkBudgetAlert(extracted.category, "expense");
       setOpen(false);
       reset();
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     }
   };
 

@@ -52,7 +52,7 @@ export function usePayLater() {
         .order("created_at", { ascending: false });
       if (error) throw error;
 
-      const tabIds = tabs.map((t: any) => t.id);
+      const tabIds = tabs.map((t) => t.id);
       if (tabIds.length === 0) return [] as PayLaterTab[];
 
       const [itemsRes, paymentsRes] = await Promise.all([
@@ -63,10 +63,10 @@ export function usePayLater() {
       if (itemsRes.error) throw itemsRes.error;
       if (paymentsRes.error) throw paymentsRes.error;
 
-      return tabs.map((tab: any) => ({
+      return tabs.map((tab) => ({
         ...tab,
-        items: (itemsRes.data || []).filter((i: any) => i.pay_later_id === tab.id),
-        payments: (paymentsRes.data || []).filter((p: any) => p.pay_later_id === tab.id),
+        items: (itemsRes.data || []).filter((i) => i.pay_later_id === tab.id),
+        payments: (paymentsRes.data || []).filter((p) => p.pay_later_id === tab.id),
       })) as PayLaterTab[];
     },
     enabled: !!user,
@@ -89,7 +89,7 @@ export function usePendingPayLaterItems() {
         .select("id, person_or_store, currency, amount")
         .eq("is_paid", false);
       if (tabsErr) throw tabsErr;
-      const tabIds = (tabs || []).map((t: any) => t.id);
+      const tabIds = (tabs || []).map((t) => t.id);
       if (tabIds.length === 0) return { items: [], tabRemaining: new Map<string, number>() };
 
       const { data: items, error: itemsErr } = await supabase
@@ -106,18 +106,18 @@ export function usePendingPayLaterItems() {
       if (paymentsErr) throw paymentsErr;
 
       const paidByTab = new Map<string, number>();
-      (payments || []).forEach((p: any) => {
+      (payments || []).forEach((p) => {
         paidByTab.set(p.pay_later_id, (paidByTab.get(p.pay_later_id) || 0) + Number(p.amount));
       });
 
-      const tabById = new Map((tabs || []).map((t: any) => [t.id, t]));
+      const tabById = new Map((tabs || []).map((t) => [t.id, t]));
       const tabRemaining = new Map<string, number>();
-      (tabs || []).forEach((t: any) => {
+      (tabs || []).forEach((t) => {
         const paid = paidByTab.get(t.id) || 0;
         tabRemaining.set(t.id, Math.max(0, Number(t.amount) - paid));
       });
 
-      const mapped = (items || []).map((item: any) => ({
+      const mapped = (items || []).map((item) => ({
         ...(item as PayLaterItem),
         person_or_store: tabById.get(item.pay_later_id)?.person_or_store || "",
         currency: tabById.get(item.pay_later_id)?.currency || "LKR",
@@ -136,7 +136,7 @@ export function useCreatePayLaterTab() {
     mutationFn: async (tab: { person_or_store: string; currency: string; due_date?: string }) => {
       const { data, error } = await supabase
         .from("pay_later")
-        .insert({ ...tab, user_id: user!.id, amount: 0, description: "" } as any)
+        .insert({ ...tab, user_id: user!.id, amount: 0, description: "" })
         .select()
         .single();
       if (error) throw error;
@@ -153,12 +153,12 @@ export function useAddPurchase() {
     mutationFn: async (item: { pay_later_id: string; description: string; amount: number; category: string; purchased_at: string }) => {
       const { error: itemErr } = await supabase
         .from("pay_later_items")
-        .insert({ ...item, user_id: user!.id } as any);
+        .insert({ ...item, user_id: user!.id });
       if (itemErr) throw itemErr;
       // Recalculate tab total
       const { data: items } = await supabase.from("pay_later_items").select("amount").eq("pay_later_id", item.pay_later_id);
-      const total = (items || []).reduce((s: number, i: any) => s + Number(i.amount), 0);
-      await supabase.from("pay_later").update({ amount: total } as any).eq("id", item.pay_later_id);
+      const total = (items || []).reduce((s: number, i) => s + Number(i.amount), 0);
+      await supabase.from("pay_later").update({ amount: total }).eq("id", item.pay_later_id);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["pay-later"] });
@@ -179,11 +179,11 @@ export function useAddPayment() {
         .from("pay_later_payments")
         .select("amount")
         .eq("pay_later_id", payment.pay_later_id);
-      const paidBefore = (priorPayments || []).reduce((s: number, p: any) => s + Number(p.amount), 0);
+      const paidBefore = (priorPayments || []).reduce((s: number, p) => s + Number(p.amount), 0);
 
       const { error } = await supabase
         .from("pay_later_payments")
-        .insert({ pay_later_id: payment.pay_later_id, amount: payment.amount, note: payment.note || "", user_id: user!.id, paid_at: payment.paid_at } as any);
+        .insert({ pay_later_id: payment.pay_later_id, amount: payment.amount, note: payment.note || "", user_id: user!.id, paid_at: payment.paid_at });
       if (error) throw error;
 
       // If an account is selected, split the wallet debit into one
@@ -261,9 +261,9 @@ export function useAddPayment() {
       // purchases stop showing as "pending" on the Transactions page.
       const { data: tab } = await supabase.from("pay_later").select("amount").eq("id", payment.pay_later_id).single();
       const { data: payments } = await supabase.from("pay_later_payments").select("amount").eq("pay_later_id", payment.pay_later_id);
-      const totalPaid = (payments || []).reduce((s: number, p: any) => s + Number(p.amount), 0);
-      if (tab && totalPaid >= Number((tab as any).amount) && Number((tab as any).amount) > 0) {
-        await supabase.from("pay_later").update({ is_paid: true, paid_at: new Date().toISOString() } as any).eq("id", payment.pay_later_id);
+      const totalPaid = (payments || []).reduce((s: number, p) => s + Number(p.amount), 0);
+      if (tab && totalPaid >= Number(tab.amount) && Number(tab.amount) > 0) {
+        await supabase.from("pay_later").update({ is_paid: true, paid_at: new Date().toISOString() }).eq("id", payment.pay_later_id);
       }
     },
     onSuccess: () => {
@@ -281,7 +281,7 @@ export function useEditPayment() {
     mutationFn: async (payment: { id: string; amount: number; note?: string; paid_at?: string; old_amount: number; account_id?: string }) => {
       const { error } = await supabase
         .from("pay_later_payments")
-        .update({ amount: payment.amount, note: payment.note || "", paid_at: payment.paid_at } as any)
+        .update({ amount: payment.amount, note: payment.note || "", paid_at: payment.paid_at })
         .eq("id", payment.id);
       if (error) throw error;
 
@@ -334,7 +334,7 @@ export function useMarkTabSettled() {
     mutationFn: async (id: string) => {
       const { error } = await supabase
         .from("pay_later")
-        .update({ is_paid: true, paid_at: new Date().toISOString() } as any)
+        .update({ is_paid: true, paid_at: new Date().toISOString() })
         .eq("id", id);
       if (error) throw error;
     },
@@ -364,8 +364,8 @@ export function useDeletePurchase() {
       if (error) throw error;
       // Recalculate total
       const { data: items } = await supabase.from("pay_later_items").select("amount").eq("pay_later_id", pay_later_id);
-      const total = (items || []).reduce((s: number, i: any) => s + Number(i.amount), 0);
-      await supabase.from("pay_later").update({ amount: total } as any).eq("id", pay_later_id);
+      const total = (items || []).reduce((s: number, i) => s + Number(i.amount), 0);
+      await supabase.from("pay_later").update({ amount: total }).eq("id", pay_later_id);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["pay-later"] });

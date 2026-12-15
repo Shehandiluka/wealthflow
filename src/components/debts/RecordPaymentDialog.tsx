@@ -14,7 +14,7 @@ import { useCreateTransaction } from "@/hooks/useTransactions";
 import { useToast } from "@/hooks/use-toast";
 import { Debt, computeMonthlyInterest } from "@/hooks/useDebts";
 import { formatCurrency, Currency } from "@/lib/data";
-import { cn, toLocalISODate } from "@/lib/utils";
+import { cn, toLocalISODate, errorMessage } from "@/lib/utils";
 
 interface Props {
   debt: Debt | null;
@@ -73,7 +73,7 @@ export function RecordPaymentDialog({ debt, open, onOpenChange }: Props) {
           date,
           debt_id: debt.id,
           is_interest_payment: false,
-        } as any);
+        });
       }
       if (interestAmt > 0) {
         await createTx.mutateAsync({
@@ -86,7 +86,7 @@ export function RecordPaymentDialog({ debt, open, onOpenChange }: Props) {
           date,
           debt_id: debt.id,
           is_interest_payment: true,
-        } as any);
+        });
       }
       toast({
         title: "Payment recorded",
@@ -95,8 +95,8 @@ export function RecordPaymentDialog({ debt, open, onOpenChange }: Props) {
           : "Interest paid — remaining loan balance is unchanged.",
       });
       onOpenChange(false);
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     }
   };
 

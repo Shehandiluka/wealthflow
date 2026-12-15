@@ -125,7 +125,7 @@ export function useUpdateGoal() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, updates }: { id: string; updates: Partial<SavingsGoal> }) => {
-      const { error } = await supabase.from("savings_goals").update(updates as any).eq("id", id);
+      const { error } = await supabase.from("savings_goals").update(updates).eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["savings_goals"] }),

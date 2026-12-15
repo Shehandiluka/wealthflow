@@ -1,4 +1,5 @@
-import { toLocalISODate } from "@/lib/utils";
+import type { TablesInsert } from "@/integrations/supabase/types";
+import { toLocalISODate, errorMessage } from "@/lib/utils";
 import { useState, useMemo, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Link, useSearchParams } from "react-router-dom";
@@ -204,14 +205,14 @@ const TransactionsPage = () => {
           balance: 0,
         });
         accountId = newAccount.id;
-      } catch (err: any) {
-        toast({ title: "Error creating account", description: err.message, variant: "destructive" });
+      } catch (err) {
+        toast({ title: "Error creating account", description: errorMessage(err), variant: "destructive" });
         return;
       }
     }
     try {
       const account = accounts.find(a => a.id === accountId);
-      const transferData: any = {
+      const transferData: Omit<TablesInsert<"transactions">, "user_id"> = {
         account_id: accountId,
         type: txType,
         amount,
@@ -253,8 +254,8 @@ const TransactionsPage = () => {
       setHasServiceCharge(false); setServiceChargeAmount(""); setShowMoreOptions(false);
       toast({ title: "Transaction added!" });
       checkBudgetAlert(txType === "transfer" ? "Transfer" : txCategory, txType);
-    } catch (error: any) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Error", description: errorMessage(error), variant: "destructive" });
     }
   };
 

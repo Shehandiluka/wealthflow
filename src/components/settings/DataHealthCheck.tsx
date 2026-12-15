@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Database, Loader2, RefreshCw } from "lucide-react";
@@ -28,8 +29,8 @@ export function DataHealthCheck() {
     const results: Counts = {};
     await Promise.all(
       TABLES.map(async (table) => {
-        const { count, error } = await supabase
-          .from(table as any)
+        const { count, error } = await (supabase as unknown as SupabaseClient)
+          .from(table)
           .select("*", { count: "exact", head: true });
         results[table] = error ? "error" : (count ?? 0);
       })

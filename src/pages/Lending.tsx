@@ -1,4 +1,4 @@
-import { toLocalISODate } from "@/lib/utils";
+import { toLocalISODate, errorMessage } from "@/lib/utils";
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -43,8 +43,8 @@ function AddContactDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
       setName("");
       onOpenChange(false);
       toast({ title: "Contact added!" });
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     }
   };
 
@@ -128,8 +128,8 @@ function AddTransactionDialog({
       setHasServiceCharge(false); setServiceChargeAmount("");
       onOpenChange(false);
       toast({ title: "Transaction recorded!" });
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     }
   };
 
@@ -291,8 +291,8 @@ function ContactCard({ contact }: { contact: LendingContact }) {
   const handleDeleteContact = async () => {
     try {
       await deleteContact.mutateAsync(contact.id);
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     }
   };
 

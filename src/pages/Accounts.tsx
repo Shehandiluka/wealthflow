@@ -1,4 +1,4 @@
-import { toLocalISODate } from "@/lib/utils";
+import { toLocalISODate, errorMessage } from "@/lib/utils";
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Plus, Wallet, Building2, CreditCard, DollarSign, ArrowRightLeft, Loader2 } from "lucide-react";
@@ -69,8 +69,8 @@ const AccountsPage = () => {
       setAddOpen(false);
       setNewName(""); setNewBalance(""); setNewTransferCharge("");
       toast({ title: "Account added!" });
-    } catch (error: any) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Error", description: errorMessage(error), variant: "destructive" });
     }
   };
 
@@ -94,8 +94,8 @@ const AccountsPage = () => {
       setTransferOpen(false);
       setTransferAmount("");
       toast({ title: "Transfer complete!" });
-    } catch (error: any) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Error", description: errorMessage(error), variant: "destructive" });
     }
   };
 
@@ -270,8 +270,8 @@ const AccountsPage = () => {
                   });
                   setEditAccount(null);
                   toast({ title: "Account updated!" });
-                } catch (error: any) {
-                  toast({ title: "Error", description: error.message, variant: "destructive" });
+                } catch (error) {
+                  toast({ title: "Error", description: errorMessage(error), variant: "destructive" });
                 }
               }}
               className="space-y-4"

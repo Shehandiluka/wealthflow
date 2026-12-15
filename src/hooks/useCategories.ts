@@ -1,3 +1,4 @@
+import type { TablesInsert } from "@/integrations/supabase/types";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -40,7 +41,7 @@ export function useCategories() {
     queryKey: ["categories", user?.id],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("categories" as any)
+        .from("categories")
         .select("*")
         .order("sort_order")
         .order("name");
@@ -49,7 +50,7 @@ export function useCategories() {
       
       // Seed defaults if empty
       if (categories.length === 0 && user) {
-        const inserts: any[] = [];
+        const inserts: TablesInsert<"categories">[] = [];
         DEFAULT_CATEGORIES.forEach((cat, i) => {
           const parentId = crypto.randomUUID();
           inserts.push({
@@ -75,8 +76,8 @@ export function useCategories() {
           });
         });
         const { data: seeded, error: seedErr } = await supabase
-          .from("categories" as any)
-          .insert(inserts as any)
+          .from("categories")
+          .insert(inserts)
           .select();
         if (seedErr) throw seedErr;
         return seeded as unknown as Category[];
@@ -119,7 +120,7 @@ export function useCreateCategory() {
   return useMutation({
     mutationFn: async (cat: { name: string; parent_id?: string | null; icon?: string; color?: string; kind?: CategoryKind }) => {
       const { data, error } = await supabase
-        .from("categories" as any)
+        .from("categories")
         .insert({
           user_id: user!.id,
           name: cat.name,
@@ -127,7 +128,7 @@ export function useCreateCategory() {
           icon: cat.icon || "Tag",
           color: cat.color || "primary",
           kind: cat.kind || "expense",
-        } as any)
+        })
         .select()
         .single();
       if (error) throw error;
@@ -142,8 +143,8 @@ export function useUpdateCategory() {
   return useMutation({
     mutationFn: async ({ id, ...updates }: { id: string; name?: string; icon?: string; color?: string; sort_order?: number; kind?: CategoryKind }) => {
       const { error } = await supabase
-        .from("categories" as any)
-        .update(updates as any)
+        .from("categories")
+        .update(updates)
         .eq("id", id);
       if (error) throw error;
     },
@@ -156,7 +157,7 @@ export function useDeleteCategory() {
   return useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase
-        .from("categories" as any)
+        .from("categories")
         .delete()
         .eq("id", id);
       if (error) throw error;

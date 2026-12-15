@@ -149,7 +149,7 @@ export default function SmsImports() {
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-[10px] tracking-normal text-muted-foreground">Category</span>
                       <CategorySelect
-                        value={(s as any).suggested_category ?? ""}
+                        value={s.suggested_category ?? ""}
                         onValueChange={(v) =>
                           setCategory.mutate(
                             { id: s.id, category: v },
@@ -175,7 +175,7 @@ export default function SmsImports() {
                       </Button>
                       <label className="flex items-center gap-2 text-xs text-muted-foreground">
                         <Switch
-                          checked={!!(s as any).auto_post}
+                          checked={!!s.auto_post}
                           onCheckedChange={(v) =>
                             setAutoPost.mutate({ id: s.id, auto_post: v })
                           }

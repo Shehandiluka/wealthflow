@@ -15,6 +15,7 @@ export interface SmsImport {
   parsed_date: string | null;
   suggested_account_id?: string | null;
   suggested_category?: string | null;
+  auto_post?: boolean;
   transaction_id: string | null;
   status: string;
   error: string | null;

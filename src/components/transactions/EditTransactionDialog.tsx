@@ -1,4 +1,4 @@
-import { toLocalISODate } from "@/lib/utils";
+import { toLocalISODate, errorMessage } from "@/lib/utils";
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -41,10 +41,10 @@ export function EditTransactionDialog({ transaction, open, onOpenChange }: EditT
   const [txToAccountId, setTxToAccountId] = useState(transaction?.to_account_id || "");
   const [txDate, setTxDate] = useState(transaction?.date || toLocalISODate(new Date()));
   const [txTripId, setTxTripId] = useState(transaction?.trip_id || "none");
-  const [txExchangeRate, setTxExchangeRate] = useState(String((transaction as any)?.exchange_rate || ""));
-  const [txTransferCharge, setTxTransferCharge] = useState(String((transaction as any)?.transfer_charge || ""));
+  const [txExchangeRate, setTxExchangeRate] = useState(String(transaction?.exchange_rate || ""));
+  const [txTransferCharge, setTxTransferCharge] = useState(String(transaction?.transfer_charge || ""));
   const [txDebtId, setTxDebtId] = useState<string>(transaction?.debt_id || "none");
-  const [txIsInterestPayment, setTxIsInterestPayment] = useState<boolean>((transaction as any)?.is_interest_payment || false);
+  const [txIsInterestPayment, setTxIsInterestPayment] = useState<boolean>(transaction?.is_interest_payment || false);
   const [txReceivedAmount, setTxReceivedAmount] = useState("");
   const [crossCurrencyMode, setCrossCurrencyMode] = useState<"rate" | "amount">("amount");
   const [hasServiceCharge, setHasServiceCharge] = useState(false);
@@ -65,8 +65,8 @@ export function EditTransactionDialog({ transaction, open, onOpenChange }: EditT
     setTxTripId(transaction!.trip_id || "none");
     setTxExchangeRate(String(transaction!.exchange_rate || ""));
     setTxTransferCharge(String(transaction!.transfer_charge || ""));
-    setTxDebtId((transaction as any)!.debt_id || "none");
-    setTxIsInterestPayment((transaction as any)!.is_interest_payment || false);
+    setTxDebtId(transaction!.debt_id || "none");
+    setTxIsInterestPayment(transaction!.is_interest_payment || false);
     const existingRate = transaction!.exchange_rate || 1;
     const existingCharge = transaction!.transfer_charge || 0;
     setTxReceivedAmount(String(transaction!.amount * existingRate - existingCharge));
@@ -108,7 +108,7 @@ export function EditTransactionDialog({ transaction, open, onOpenChange }: EditT
           transfer_charge: txType === "transfer" ? (parseFloat(txTransferCharge) || 0) : 0,
           debt_id: txType === "expense" && txDebtId !== "none" ? txDebtId : null,
           is_interest_payment: txType === "expense" && txDebtId !== "none" ? txIsInterestPayment : false,
-        } as any,
+        },
       });
 
       // Record service charge as expense if checked
@@ -125,8 +125,8 @@ export function EditTransactionDialog({ transaction, open, onOpenChange }: EditT
 
       onOpenChange(false);
       toast({ title: "Transaction updated!" });
-    } catch (error: any) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Error", description: errorMessage(error), variant: "destructive" });
     }
   };
 

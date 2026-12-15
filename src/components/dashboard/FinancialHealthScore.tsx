@@ -1,3 +1,4 @@
+import { isSpending, isEarning } from "@/lib/flows";
 import { motion } from "framer-motion";
 import { HeartPulse, Loader2 } from "lucide-react";
 import { useAccounts } from "@/hooks/useAccounts";
@@ -41,10 +42,10 @@ export function FinancialHealthScore() {
   const monthTx = transactions.filter((t) => t.date.slice(0, 7) === thisMonth);
 
   const income = monthTx
-    .filter((t) => t.type === "income")
+    .filter(isEarning)
     .reduce((sum, t) => sum + convertToBase(t.amount, t.currency as Currency), 0);
   const expense = monthTx
-    .filter((t) => t.type === "expense")
+    .filter(isSpending)
     .reduce((sum, t) => sum + convertToBase(t.amount, t.currency as Currency), 0);
 
   const savingsRate = income > 0 ? (income - expense) / income : 0;

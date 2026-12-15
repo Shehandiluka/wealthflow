@@ -17,8 +17,7 @@ const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
 /** Keys come from Supabase Vault (public.app_secret, callable only with the
  *  service role), falling back to Edge Function secrets. */
-// deno-lint-ignore no-explicit-any
-async function loadKeys(admin: any) {
+async function loadKeys(admin: { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown }> }) {
   const fromVault = async (name: string) => {
     const { data } = await admin.rpc("app_secret", { _name: name });
     return (data as string | null) ?? undefined;

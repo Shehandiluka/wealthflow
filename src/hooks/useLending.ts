@@ -46,9 +46,9 @@ export function useLendingContacts() {
         .order("created_at", { ascending: false });
       if (txErr) throw txErr;
 
-      return (contacts as any[]).map((c) => ({
+      return (contacts ?? []).map((c) => ({
         ...c,
-        transactions: (txns as any[]).filter((t) => t.contact_id === c.id),
+        transactions: (txns ?? []).filter((t) => t.contact_id === c.id),
       })) as LendingContact[];
     },
     enabled: !!user,

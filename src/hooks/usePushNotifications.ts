@@ -47,13 +47,13 @@ export function usePushNotifications() {
     });
 
     const json = sub.toJSON();
-    const { error } = await supabase.from("push_subscriptions" as any).upsert(
+    const { error } = await supabase.from("push_subscriptions").upsert(
       {
         user_id: user.id,
         endpoint: sub.endpoint,
         p256dh: json.keys?.p256dh,
         auth: json.keys?.auth,
-      } as any,
+      },
       { onConflict: "user_id,endpoint" }
     );
     if (error) return { ok: false, reason: "save_failed" as const, error };
@@ -67,7 +67,7 @@ export function usePushNotifications() {
     const registration = await navigator.serviceWorker.ready;
     const sub = await registration.pushManager.getSubscription();
     if (sub) {
-      await supabase.from("push_subscriptions" as any).delete().eq("endpoint", sub.endpoint);
+      await supabase.from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
       await sub.unsubscribe();
     }
     setSubscribed(false);

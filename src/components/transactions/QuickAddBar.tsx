@@ -1,4 +1,4 @@
-import { toLocalISODate } from "@/lib/utils";
+import { toLocalISODate, errorMessage } from "@/lib/utils";
 import { useState, useRef, useEffect } from "react";
 import { Plus, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -57,8 +57,8 @@ export function QuickAddBar({ lastUsedAccountId, lastUsedCategory, onAdded, onOp
         try {
           const newAcc = await createAccount.mutateAsync({ name: "Cash", type: "cash", balance: 0 });
           accId = newAcc.id;
-        } catch (err: any) {
-          toast({ title: "Error", description: err.message, variant: "destructive" });
+        } catch (err) {
+          toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
           return;
         }
       }
@@ -81,8 +81,8 @@ export function QuickAddBar({ lastUsedAccountId, lastUsedCategory, onAdded, onOp
       toast({ title: "Expense added!" });
       checkBudgetAlert(category, "expense");
       onAdded?.();
-    } catch (error: any) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Error", description: errorMessage(error), variant: "destructive" });
     }
   };
 

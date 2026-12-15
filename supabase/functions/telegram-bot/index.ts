@@ -111,6 +111,7 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 // deno-lint-ignore no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- Telegram replies vary by method
 async function tg(method: string, body: Record<string, unknown>): Promise<any> {
   const resp = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, {
     method: "POST",
@@ -230,8 +231,11 @@ async function clearSession(chatId: number) {
 }
 
 /** Today's date (YYYY-MM-DD) in the timezone saved in the user's reminder settings. */
+// The owner's home time zone, used when no timezone is saved in Draft reminder settings.
+const DEFAULT_TZ = Deno.env.get("WEALTHFLOW_TIMEZONE") ?? "Asia/Jerusalem";
+
 async function todayForUser(): Promise<string> {
-  let tz = "UTC";
+  let tz = DEFAULT_TZ;
   try {
     const { data } = await admin
       .from("draft_reminder_settings")
@@ -349,7 +353,7 @@ function keypad(typed: string | undefined): Button[][] {
     [k("7"), k("8"), k("9")],
     [k("."), k("0"), k("000"), { text: "⌫", callback_data: "kp:del" }],
     typed && value > 0
-      ? [{ text: `✅ ${money(value)} OK`, callback_data: "kp:ok", style: "success" }]
+      ? [{ text: `✅ ${money(value)} OK`, callback_data: "kp:ok", style: "success" } as Button]
       : [],
   ].filter((r) => r.length);
 }
@@ -668,6 +672,7 @@ const MENU_TEXT = "<b>☰ Menu</b>\n\nතෝරන්න:";
 const BACK: Button[][] = [[{ text: BTN_MENU, callback_data: "m" }]];
 
 // deno-lint-ignore no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- rows from several tables
 type Tx = Record<string, any>;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -707,35 +712,76 @@ async function reportBalances(): Promise<string> {
   return `💼 <b>Balances</b>\n\n${lines.join("\n")}\n\n${totalLines.join("\n")}`;
 }
 
-/** Income, expenses and net per currency for a date range, with the top expense categories. */
-async function reportSummary(title: string, from: string, to: string): Promise<string> {
+/**
+ * Same rules as the app (src/lib/flows.ts): investments, loan principal, loans
+ * received and Lend & Borrow move money but are not spending or income.
+ */
+type Flow = "spending" | "income" | "investment" | "debt_repayment" | "lending" | "loan_received" | "transfer";
+function flowKind(t: Tx): Flow {
+  const cat = String(t.category ?? "").trim();
+  if (t.type === "expense") {
+    if (t.investment_id || cat === "Investment") return "investment";
+    if (cat === "Lend & Borrow") return "lending";
+    if ((t.debt_id && !t.is_interest_payment) || cat === "Loan Principal" || cat === "Loan/EMI") return "debt_repayment";
+    return "spending";
+  }
+  if (t.type === "income") {
+    if (cat === "Lend & Borrow") return "lending";
+    if (cat === "Loan Received" || t.debt_id) return "loan_received";
+    return "income";
+  }
+  return "transfer";
+}
+
+/** Real spending and income for a range, per currency: [currency → {income, expense, byCat}]. */
+async function periodTotals(from: string, to: string) {
   const { data, error } = await admin
     .from("transactions")
-    .select("type, amount, currency, category")
+    .select("type, amount, currency, category, investment_id, debt_id, is_interest_payment")
     .eq("user_id", USER_ID)
     .gte("date", from)
     .lte("date", to);
   if (error) throw error;
-  const rows = ((data ?? []) as Tx[]).filter((t) => t.type === "income" || t.type === "expense");
-  if (!rows.length) return `${title}\n\nIncome හෝ expense එකක්වත් නැහැ.`;
+  const out = new Map<string, { income: number; expense: number; byCat: Map<string, number>; moved: number }>();
+  for (const t of (data ?? []) as Tx[]) {
+    const k = flowKind(t);
+    if (k === "transfer") continue;
+    const cur = String(t.currency);
+    const e = out.get(cur) ?? { income: 0, expense: 0, byCat: new Map(), moved: 0 };
+    const a = Number(t.amount);
+    if (k === "income") e.income += a;
+    else if (k === "spending") {
+      e.expense += a;
+      const main = String(t.category ?? "Other").split(" > ")[0];
+      e.byCat.set(main, (e.byCat.get(main) ?? 0) + a);
+    } else if (t.type === "expense") e.moved += a;
+    out.set(cur, e);
+  }
+  return out;
+}
+
+/** Income, spending and net per currency for a date range, with the top categories. */
+async function reportSummary(title: string, from: string, to: string, compare?: { from: string; to: string; label: string }): Promise<string> {
+  const totals = await periodTotals(from, to);
+  const before = compare ? await periodTotals(compare.from, compare.to) : null;
+  if (![...totals.values()].some((v) => v.income || v.expense)) return `${title}\n\nIncome හෝ වියදමක් නැහැ.`;
 
   const blocks: string[] = [];
-  for (const cur of [...new Set(rows.map((t) => t.currency as string))]) {
-    const mine = rows.filter((t) => t.currency === cur);
-    const sum = (type: string) =>
-      round2(mine.filter((t) => t.type === type).reduce((n, t) => n + Number(t.amount), 0));
-    const income = sum("income");
-    const expense = sum("expense");
-    const byCat = new Map<string, number>();
-    for (const t of mine) {
-      if (t.type === "expense") byCat.set(t.category, (byCat.get(t.category) ?? 0) + Number(t.amount));
-    }
-    const top = [...byCat].sort((a, b) => b[1] - a[1]).slice(0, 5)
+  for (const [cur, v] of totals) {
+    if (!v.income && !v.expense) continue;
+    const top = [...v.byCat].sort((a, b) => b[1] - a[1]).slice(0, 5)
       .map(([c, n]) => `  • ${esc(c)} — ${money(round2(n))}`);
+    let vs = "";
+    const prev = before?.get(cur)?.expense ?? 0;
+    if (compare && prev > 0) {
+      const pct = Math.round(((v.expense - prev) / prev) * 100);
+      vs = `\n${pct > 0 ? "📈" : "📉"} වියදම ${compare.label} වඩා ${Math.abs(pct)}% ${pct > 0 ? "වැඩියි" : "අඩුයි"}`;
+    }
     blocks.push(
-      `<b>${cur}</b>\n💰 Income: ${money(income)}\n💸 Expense: ${money(expense)}\n` +
-      `Net: <b>${money(round2(income - expense))}</b>` +
-      (top.length ? `\nවැඩිම වියදම්:\n${top.join("\n")}` : ""),
+      `<b>${cur}</b>\n💰 Income: ${money(round2(v.income))}\n💸 වියදම: ${money(round2(v.expense))}\n` +
+      `Net: <b>${money(round2(v.income - v.expense))}</b>${vs}` +
+      (top.length ? `\nවැඩිම වියදම්:\n${top.join("\n")}` : "") +
+      (v.moved > 0 ? `\n<i>Invest / ණය ගෙවීම් / Lend වලට ගිය ${money(round2(v.moved))} වියදමට ගණන් කළේ නැහැ.</i>` : ""),
     );
   }
   return `${title}\n\n${blocks.join("\n\n")}`;
@@ -756,7 +802,7 @@ async function reportRecent(): Promise<string> {
   return `🧾 <b>Recent</b> (අන්තිම ${rows.length})\n\n${rows.map((t) => txLine(t, names)).join("\n")}`;
 }
 
-/** This month's spend against each budget — same rule as the app: exact category, same currency. */
+/** This month's spend against each budget — same rule as the app: category (sub-categories roll up), same currency. */
 async function reportBudgets(today: string): Promise<string> {
   const { data: budgets, error } = await admin
     .from("budgets")
@@ -777,8 +823,12 @@ async function reportBudgets(today: string): Promise<string> {
   if (e2) throw e2;
   const spent = new Map<string, number>();
   for (const t of (txs ?? []) as Tx[]) {
-    const k = `${t.category}::${t.currency}`;
-    spent.set(k, (spent.get(k) ?? 0) + Number(t.amount));
+    // A main-category budget ("Food") also covers its sub-categories ("Food > Dry").
+    const cats = [String(t.category), String(t.category).split(" > ")[0]];
+    for (const c of new Set(cats)) {
+      const k = `${c}::${t.currency}`;
+      spent.set(k, (spent.get(k) ?? 0) + Number(t.amount));
+    }
   }
   const lines = list.map((b) => {
     const used = round2(spent.get(`${b.category}::${b.currency}`) ?? 0);
@@ -808,6 +858,120 @@ async function reportDrafts(): Promise<string> {
   const more = rows.length > 8 ? `\n… තව ${rows.length - 8}${rows.length === 50 ? "+" : ""}` : "";
   return `📥 <b>Drafts</b> (${rows.length}${rows.length === 50 ? "+" : ""})\n\n${lines.join("\n")}${more}\n\n` +
     "Confirm කරන්න WealthFlow → Draft Inbox එකට යන්න.";
+}
+
+// ---------- Scheduled messages: weekly summary, monthly report, reminders ----------
+
+const addDays = (iso: string, n: number) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** Open Pay Later tabs and unsettled Lend & Borrow people, as short lines. */
+async function openItemsLines(): Promise<string[]> {
+  const lines: string[] = [];
+  for (const t of await loadTabs(true)) {
+    const left = Math.max(0, round2(Number(t.amount) - (await tabPaid(t.id))));
+    if (left > 0) lines.push(`🛒 ${esc(t.person_or_store)} — ගෙවන්න ${money(left, t.currency)}`);
+  }
+  for (const { contact, txs } of await loadContacts()) {
+    const bal = lbBalance(txs);
+    if (Math.abs(bal) >= 0.005) lines.push(`🤝 ${esc(contact.person_name)} — ${lbStatus(bal, lbCurrencyOf(txs))}`);
+  }
+  return lines;
+}
+
+async function hasBudgets(): Promise<boolean> {
+  const { count } = await admin.from("budgets").select("id", { count: "exact", head: true }).eq("user_id", USER_ID);
+  return (count ?? 0) > 0;
+}
+
+async function weeklyMessage(today: string): Promise<string> {
+  const from = addDays(today, -6);
+  const parts = [await reportSummary(
+    `🗓 <b>සතියේ summary</b> · ${shortDate(from)} – ${shortDate(today)}`,
+    from, today,
+    { from: addDays(today, -13), to: addDays(today, -7), label: "කලින් සතියට" },
+  )];
+  if (await hasBudgets()) parts.push(await reportBudgets(today));
+  const open = await openItemsLines();
+  if (open.length) parts.push(`📌 <b>ඉතුරු දේවල්</b>\n${open.join("\n")}`);
+  return parts.join("\n\n");
+}
+
+async function monthlyMessage(today: string): Promise<string> {
+  // Sent on the 1st: report the month that just ended, compared with the one before.
+  const firstThis = `${today.slice(0, 7)}-01`;
+  const lastPrev = addDays(firstThis, -1);
+  const firstPrev = `${lastPrev.slice(0, 7)}-01`;
+  const lastBefore = addDays(firstPrev, -1);
+  const firstBefore = `${lastBefore.slice(0, 7)}-01`;
+  const name = MONTHS_LONG[Number(firstPrev.slice(5, 7)) - 1];
+  const parts = [await reportSummary(
+    `📅 <b>${name} මාසික report එක</b>`,
+    firstPrev, lastPrev,
+    { from: firstBefore, to: lastBefore, label: "කලින් මාසෙට" },
+  )];
+  parts.push(await reportBalances());
+  return parts.join("\n\n");
+}
+
+/** Debts due in 3 days / tomorrow / today, and Pay Later tabs with a due date coming up. Null when nothing is due. */
+async function dailyReminders(today: string): Promise<string | null> {
+  const lines: string[] = [];
+  const { data: debts } = await admin
+    .from("debts")
+    .select("name, remaining_amount, emi_amount, due_date, currency, is_hidden, interest_kind, interest_value")
+    .eq("user_id", USER_ID);
+  const day = Number(today.slice(8, 10));
+  const y = Number(today.slice(0, 4));
+  const m = Number(today.slice(5, 7));
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  for (const d of (debts ?? []) as Tx[]) {
+    if (d.is_hidden || Number(d.remaining_amount) <= 0) continue;
+    const due = Math.min(Math.max(Number(d.due_date) || 1, 1), 28);
+    const until = due >= day ? due - day : daysInMonth - day + due;
+    if (![0, 1, 3].includes(until)) continue;
+    const interest = !d.interest_kind || !d.interest_value ? 0
+      : d.interest_kind === "percentage" ? (Number(d.remaining_amount) * Number(d.interest_value)) / 100
+      : Number(d.interest_value);
+    const amount = Number(d.emi_amount) + interest;
+    const when = until === 0 ? "අද" : until === 1 ? "හෙට" : "දවස් 3කින්";
+    lines.push(`💳 ${esc(d.name)} — ${when} ගෙවන්න${amount > 0 ? ` (${money(round2(amount), d.currency)})` : ""}`);
+  }
+  for (const t of await loadTabs(true)) {
+    if (!t.due_date) continue;
+    const until = Math.round((Date.parse(`${t.due_date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
+    const left = Math.max(0, round2(Number(t.amount) - (await tabPaid(t.id))));
+    if (left <= 0) continue;
+    if ([0, 1, 3].includes(until) || (until < 0 && -until % 7 === 0)) {
+      const when = until < 0 ? `දවස් ${-until}ක් පරක්කුයි` : until === 0 ? "අද" : until === 1 ? "හෙට" : "දවස් 3කින්";
+      lines.push(`🛒 ${esc(t.person_or_store)} — ${money(left, t.currency)} · ${when}`);
+    }
+  }
+  return lines.length ? `⏰ <b>මතක් කිරීම</b>\n\n${lines.join("\n")}` : null;
+}
+
+/** Runs one scheduled job and sends the result to the owner's chat. */
+async function runJob(job: string): Promise<string> {
+  const chatId = Number(ALLOWED_CHATS[0]);
+  if (!chatId) return "no chat";
+  const today = await todayForUser();
+  let text: string | null = null;
+  if (job === "weekly") text = await weeklyMessage(today);
+  else if (job === "monthly") text = await monthlyMessage(today);
+  else if (job === "daily") text = await dailyReminders(today);
+  else return "unknown job";
+  if (!text) return "nothing to send";
+  await tg("sendMessage", {
+    chat_id: chatId,
+    text,
+    parse_mode: "HTML",
+    reply_markup: { inline_keyboard: [[{ text: "☰ Menu", callback_data: "m" }]] },
+  });
+  return "sent";
 }
 
 async function lastTransaction(): Promise<Tx | null> {
@@ -1457,7 +1621,7 @@ function splitAmountNote(text: string): { amount: number; note: string } | null 
   const note = text
     .replace(m[0], " ")
     .replace(/\b(lkr|rs\.?|ils|nis|usd)\b/gi, " ")
-    .replace(/^[\s+\-]+/, "")
+    .replace(/^[\s+-]+/, "")
     .replace(/\s+/g, " ")
     .trim();
   return { amount, note };
@@ -1840,6 +2004,7 @@ async function onCallback(chatId: number, messageId: number, data: string) {
 }
 
 // deno-lint-ignore no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- raw Telegram update
 async function handle(update: any) {
   const msg = update.message;
   const cb = update.callback_query;
@@ -1882,6 +2047,22 @@ async function handle(update: any) {
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("ok");
+
+  // Scheduled jobs (pg_cron) authenticate with the shared secret kept in Supabase Vault.
+  const cronHeader = req.headers.get("x-cron-secret");
+  if (cronHeader !== null) {
+    const { data: cronSecret } = await admin.rpc("app_secret", { _name: "wf_cron_secret" });
+    if (!cronSecret || !safeEqual(cronHeader, String(cronSecret))) return new Response("unauthorized", { status: 401 });
+    let job = "";
+    try { job = String((await req.json())?.job ?? ""); } catch { /* empty body */ }
+    try {
+      return new Response(JSON.stringify({ job, result: await runJob(job) }), { headers: { "Content-Type": "application/json" } });
+    } catch (e) {
+      console.error("telegram-bot job error", job, e);
+      return new Response(JSON.stringify({ job, error: String(e) }), { status: 500 });
+    }
+  }
+
   if (!BOT_TOKEN || !WEBHOOK_SECRET || !USER_ID) {
     console.error("telegram-bot is missing required secrets");
     return new Response("not configured", { status: 500 });

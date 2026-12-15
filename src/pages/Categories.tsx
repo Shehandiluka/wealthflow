@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/utils";
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Plus, Loader2, Tag, ChevronRight, Pencil, Trash2, FolderOpen } from "lucide-react";
@@ -49,7 +50,8 @@ const CategoriesPage = () => {
   const toggleExpand = (id: string) => {
     setExpandedIds(prev => {
       const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   };
@@ -68,8 +70,8 @@ const CategoriesPage = () => {
       setNewName("");
       setNewParentId("none");
       toast({ title: newParentId === "none" ? "Category added!" : "Subcategory added!" });
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     }
   };
 
@@ -87,8 +89,8 @@ const CategoriesPage = () => {
       setEditOpen(false);
       setEditCat(null);
       toast({ title: "Category updated!" });
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     }
   };
 
@@ -96,8 +98,8 @@ const CategoriesPage = () => {
     try {
       await deleteCategory.mutateAsync(cat.id);
       toast({ title: `"${cat.name}" deleted` });
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     }
   };
 
@@ -359,8 +361,8 @@ function QuickAddSub({ parentId, parentName }: { parentId: string; parentName: s
       setName("");
       setShow(false);
       toast({ title: `Added to ${parentName}` });
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     }
   };
 

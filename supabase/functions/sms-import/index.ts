@@ -76,7 +76,7 @@ function parseSms(message: string, receivedAt?: string): ParseResult {
   // "10/14/2026 08:54:25" (MM/DD). When both readings are valid we pick the
   // one closest to when the SMS arrived, so 11/09 on 9 Nov reads as 9 Nov.
   const dateRegex =
-    /\b(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?::\d{2})?)?/;
+    /\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?::\d{2})?)?/;
   const dm = msg.match(dateRegex);
   let date: string | null = null;
   if (dm) {
@@ -239,7 +239,7 @@ Deno.serve(async (req) => {
     // own (e.g. FriMi "POS Transaction - NETFLIX.COM ... LKR 3,500.08") repeat
     // word-for-word every month, so those include the minute they arrived:
     // a real repeat next month is kept, a double-fired Shortcut is not.
-    const smsHasOwnDate = /\b\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4}\b/.test(message);
+    const smsHasOwnDate = /\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b/.test(message);
     const contentHash = await sha256(
       isNote
         ? `${keyRow.user_id}|note|${message}|${receivedAt}`

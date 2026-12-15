@@ -20,6 +20,7 @@ import { formatCurrency, Currency } from "@/lib/data";
 import { cn, toLocalISODate } from "@/lib/utils";
 import { ToggleSelect } from "@/components/ui/toggle-select";
 import { CategoryTrends } from "@/components/analytics/CategoryTrends";
+import { flowKind, isSpending, isEarning } from "@/lib/flows";
 import { MonthTimeline } from "@/components/analytics/MonthTimeline";
 import {
   ResponsiveDialog, ResponsiveDialogContent, ResponsiveDialogHeader, ResponsiveDialogTitle,
@@ -274,10 +275,41 @@ const AnalyticsPage = () => {
     [transactions, isOverview, activeCurrency, prevStart, prevEnd]
   );
 
-  const expenses = useMemo(() => scoped.filter((t) => t.type === "expense"), [scoped]);
-  const incomes = useMemo(() => scoped.filter((t) => t.type === "income"), [scoped]);
-  const prevExpenseTotal = useMemo(() => scopedPrev.filter((t) => t.type === "expense").reduce((s, t) => s + amountOf(t), 0), [scopedPrev]);
-  const prevIncomeTotal = useMemo(() => scopedPrev.filter((t) => t.type === "income").reduce((s, t) => s + amountOf(t), 0), [scopedPrev]);
+  // Real spending / earning only: investments, loan principal, loans received and
+  // Lend & Borrow move money around but aren't spending or income (see lib/flows).
+  const expenses = useMemo(() => scoped.filter(isSpending), [scoped]);
+  const incomes = useMemo(() => scoped.filter(isEarning), [scoped]);
+  const prevExpenseTotal = useMemo(() => scopedPrev.filter(isSpending).reduce((s, t) => s + amountOf(t), 0), [scopedPrev]);
+  const prevIncomeTotal = useMemo(() => scopedPrev.filter(isEarning).reduce((s, t) => s + amountOf(t), 0), [scopedPrev]);
+
+  // Everything else that moved money in the range, shown separately.
+  const movedRows = useMemo(() => {
+    const sums = { investment: 0, debt_repayment: 0, lent_out: 0, lent_back: 0, loan_received: 0 };
+    scoped.forEach((t) => {
+      const k = flowKind(t);
+      const a = amountOf(t);
+      if (k === "investment") sums.investment += a;
+      else if (k === "debt_repayment") sums.debt_repayment += a;
+      else if (k === "loan_received") sums.loan_received += a;
+      else if (k === "lending") {
+        if (t.type === "expense") sums.lent_out += a;
+        else sums.lent_back += a;
+      }
+    });
+    return [
+      { label: "Invested (still yours)", value: sums.investment, sign: "-" },
+      { label: "Loan principal paid back", value: sums.debt_repayment, sign: "-" },
+      { label: "Lend & Borrow — money out", value: sums.lent_out, sign: "-" },
+      { label: "Lend & Borrow — money in", value: sums.lent_back, sign: "+" },
+      { label: "Loans received", value: sums.loan_received, sign: "+" },
+    ].filter((r) => r.value > 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scoped]);
+
+  const trendSource = useMemo(
+    () => currencyScoped.filter((t) => isSpending(t) || isEarning(t)),
+    [currencyScoped]
+  );
 
   const totalExpense = useMemo(() => expenses.reduce((s, t) => s + amountOf(t), 0), [expenses]);
   const totalIncome = useMemo(() => incomes.reduce((s, t) => s + amountOf(t), 0), [incomes]);
@@ -374,8 +406,8 @@ const AnalyticsPage = () => {
     scoped.forEach((t) => {
       const month = t.date.substring(0, 7);
       const e = map.get(month) || { income: 0, expense: 0 };
-      if (t.type === "income") e.income += amountOf(t);
-      if (t.type === "expense") e.expense += amountOf(t);
+      if (isEarning(t)) e.income += amountOf(t);
+      if (isSpending(t)) e.expense += amountOf(t);
       map.set(month, e);
     });
     return Array.from(map.entries())
@@ -423,7 +455,10 @@ const AnalyticsPage = () => {
       .filter((t) => t.type === "expense" && t.date >= monthStart && (isOverview || t.currency === activeCurrency))
       .forEach((t) => {
         const amt = isOverview ? convertToBase(t.amount, t.currency as Currency) : t.amount;
+        // A main-category budget ("Food") also covers its sub-categories ("Food > Dry").
         map.set(t.category, (map.get(t.category) || 0) + amt);
+        const parent = (t.category || "").split(" > ")[0];
+        if (parent && parent !== t.category) map.set(parent, (map.get(parent) || 0) + amt);
       });
     return map;
   }, [transactions, isOverview, activeCurrency]);
@@ -505,8 +540,25 @@ const AnalyticsPage = () => {
           </div>
 
           {/* Month-by-month comparison down to subcategories (always the last 6 months) */}
+          {movedRows.length > 0 && (
+            <div className="glass-card p-5">
+              <h3 className="text-sm font-semibold text-muted-foreground">Money moved — not counted as spending or income</h3>
+              <p className="text-xs text-muted-foreground mt-1 mb-3">
+                Investments, loans and Lend &amp; Borrow change your wallets but aren't day-to-day spending, so they're kept out of the numbers above.
+              </p>
+              <div className="divide-y divide-border">
+                {movedRows.map((r) => (
+                  <div key={r.label} className="flex items-center justify-between py-2.5 text-sm">
+                    <span>{r.label}</span>
+                    <span className="font-mono font-medium">{r.sign}{formatCurrency(r.value, activeCurrency as Currency)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <CategoryTrends
-            transactions={currencyScoped}
+            transactions={trendSource}
             amountOf={amountOf}
             currency={activeCurrency}
             onShowTransactions={(title, rows) => setSubDetail({ title, rows })}

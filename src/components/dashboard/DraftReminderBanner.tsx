@@ -21,7 +21,7 @@ export function DraftReminderBanner() {
   const hoursLeft = (cutoff.getTime() - Date.now()) / 3_600_000;
   if (hoursLeft > settings.reminder_lead_hours) return null;
 
-  const autoCount = pending.filter((d: any) => d.auto_post).length;
+  const autoCount = pending.filter((d) => d.auto_post).length;
 
   return (
     <Link

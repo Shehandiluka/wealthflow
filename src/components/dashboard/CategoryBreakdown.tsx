@@ -7,6 +7,7 @@ import { formatCurrency, Currency } from "@/lib/data";
 import { useTransactions } from "@/hooks/useTransactions";
 import { useConvertToBase } from "@/hooks/useExchangeRates";
 import { toLocalYearMonth } from "@/lib/utils";
+import { isSpending, isEarning } from "@/lib/flows";
 
 const PALETTE = {
   expense: ["hsl(199, 89%, 48%)", "hsl(173, 80%, 40%)", "hsl(38, 92%, 50%)", "hsl(280, 65%, 60%)", "hsl(0, 72%, 55%)"],
@@ -28,7 +29,7 @@ export function CategoryBreakdown({ kind }: { kind: "expense" | "income" }) {
   const { rows, total } = useMemo(() => {
     const map = new Map<string, number>();
     for (const t of transactions) {
-      if (t.type !== kind || !t.date.startsWith(month)) continue;
+      if (!(kind === "expense" ? isSpending(t) : isEarning(t)) || !t.date.startsWith(month)) continue;
       const main = (t.category || "Other").split(" > ")[0];
       map.set(main, (map.get(main) || 0) + convert(t.amount, t.currency as Currency));
     }

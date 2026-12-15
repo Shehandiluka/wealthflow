@@ -20,7 +20,7 @@ export function useBudgets() {
     queryKey: ["budgets", user?.id],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("budgets" as any)
+        .from("budgets")
         .select("*")
         .order("category");
       if (error) throw error;
@@ -36,7 +36,7 @@ export function useUpsertBudget() {
   return useMutation({
     mutationFn: async (budget: { category: string; monthly_limit: number; currency?: string; rollover?: boolean }) => {
       const { data, error } = await supabase
-        .from("budgets" as any)
+        .from("budgets")
         .upsert(
           {
             user_id: user!.id,
@@ -44,7 +44,7 @@ export function useUpsertBudget() {
             monthly_limit: budget.monthly_limit,
             currency: budget.currency || "LKR",
             rollover: budget.rollover ?? false,
-          } as any,
+          },
           { onConflict: "user_id,category" }
         )
         .select()
@@ -60,7 +60,7 @@ export function useDeleteBudget() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("budgets" as any).delete().eq("id", id);
+      const { error } = await supabase.from("budgets").delete().eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["budgets"] }),

@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { cn, toLocalISODate } from "@/lib/utils";
+import { cn, toLocalISODate, errorMessage } from "@/lib/utils";
 import { SwipeToDelete } from "@/components/SwipeToDelete";
 import { useAccounts } from "@/hooks/useAccounts";
 import {
@@ -105,12 +105,12 @@ const SavingsGoalsPage = () => {
         linked_account_id: linkedAccountId || null,
         notes: notes || null,
         is_pinned: isPinned,
-      } as any);
+      });
       setAddOpen(false);
       resetForm();
       toast({ title: "Goal created!" });
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     }
   };
 
@@ -133,8 +133,8 @@ const SavingsGoalsPage = () => {
       });
       setEditGoal(null);
       toast({ title: "Goal updated!" });
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     }
   };
 
@@ -179,8 +179,8 @@ const SavingsGoalsPage = () => {
       });
       toast({ title: "Contribution added!" });
       setContribGoal(null);
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     }
   };
 
@@ -443,7 +443,7 @@ function ContributionHistory({ goalId, currency }: { goalId: string; currency: s
                 <span className="font-mono font-medium text-success">+{formatCurrency(c.amount, currency as Currency)}</span>
                 <button
                   onClick={() => deleteContribution.mutate(c, {
-                    onError: (err: any) => toast({ title: "Error", description: err.message, variant: "destructive" }),
+                    onError: (err: unknown) => toast({ title: "Error", description: errorMessage(err), variant: "destructive" }),
                   })}
                   aria-label="Remove contribution"
                   className="text-muted-foreground hover:text-destructive"

@@ -1,4 +1,4 @@
-import { toLocalISODate } from "@/lib/utils";
+import { toLocalISODate, errorMessage } from "@/lib/utils";
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
@@ -48,7 +48,7 @@ const RecurringPage = () => {
     try {
       const { data, error } = await supabase.functions.invoke("process-recurring");
       if (error) throw error;
-      const count = (data as any)?.processed ?? 0;
+      const count = (data as { processed?: number } | null)?.processed ?? 0;
       toast({
         title: count > 0 ? `Processed ${count} due item${count === 1 ? "" : "s"}` : "Nothing due",
         description: count > 0 ? "Balances and transactions updated." : "No recurring items are due today or overdue.",
@@ -57,8 +57,8 @@ const RecurringPage = () => {
       qc.invalidateQueries({ queryKey: ["transactions"] });
       qc.invalidateQueries({ queryKey: ["accounts"] });
       qc.invalidateQueries({ queryKey: ["debts"] });
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     } finally {
       setProcessing(false);
     }
@@ -94,8 +94,8 @@ const RecurringPage = () => {
       setTxAmount("");
       setTxDescription("");
       toast({ title: "Recurring transaction added!" });
-    } catch (error: any) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Error", description: errorMessage(error), variant: "destructive" });
     }
   };
 

@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/utils";
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { FileSpreadsheet, Loader2, Download } from "lucide-react";
@@ -59,8 +60,8 @@ export function CsvExport() {
       URL.revokeObjectURL(url);
 
       toast({ title: "CSV downloaded", description: `${rows.length} transaction${rows.length === 1 ? "" : "s"} exported.` });
-    } catch (err: any) {
-      toast({ title: "Export failed", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Export failed", description: errorMessage(err), variant: "destructive" });
     } finally {
       setExporting(false);
     }

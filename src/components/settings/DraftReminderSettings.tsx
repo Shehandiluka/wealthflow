@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { BellRing, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -46,8 +47,8 @@ export function DraftReminderSettings() {
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
       });
       toast({ title: "Reminder settings saved" });
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     }
   };
 

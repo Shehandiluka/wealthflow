@@ -1,4 +1,5 @@
-import { toLocalISODate } from "@/lib/utils";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { toLocalISODate, errorMessage } from "@/lib/utils";
 import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import { User, Globe, Lock, Loader2, Check, Download, Upload, Database, Trash2, RefreshCw } from "lucide-react";
@@ -66,6 +67,9 @@ async function hashPin(pin: string): Promise<string> {
 
 const currencies: Currency[] = ["LKR", "USD", "EUR", "GBP", "ILS"];
 
+// Backup / restore / reset walk tables by name, so they use the untyped client.
+const untyped = supabase as unknown as SupabaseClient;
+
 const BACKUP_TABLES = [
   "accounts", "categories", "transactions", "budgets", "debts",
   "investments", "investment_types", "investment_contributions", "recurring_transactions",
@@ -118,9 +122,9 @@ function ExchangeRateEditor() {
       localStorage.setItem(AUTO_FX_LAST_KEY, String(now));
       setLastAutoAt(now);
       if (!silent) toast({ title: "Live rates fetched", description: "Rates updated from market data." });
-    } catch (err: any) {
-      if (!silent) toast({ title: "Couldn't fetch rates", description: err.message, variant: "destructive" });
-      else console.warn("Auto FX refresh failed:", err.message);
+    } catch (err) {
+      if (!silent) toast({ title: "Couldn't fetch rates", description: errorMessage(err), variant: "destructive" });
+      else console.warn("Auto FX refresh failed:", errorMessage(err));
     } finally {
       if (!silent) setFetching(false);
     }
@@ -136,15 +140,14 @@ function ExchangeRateEditor() {
     const last = parseInt(localStorage.getItem(AUTO_FX_LAST_KEY) || "0");
     const sinceLast = Date.now() - last;
     const firstDelay = last && sinceLast < intervalMs ? intervalMs - sinceLast : 0;
+    let intervalId: ReturnType<typeof setInterval> | undefined;
     const firstTimer = setTimeout(() => {
       handleFetchLive(true);
-      const id = setInterval(() => handleFetchLive(true), intervalMs);
-      (firstTimer as any)._intervalId = id;
+      intervalId = setInterval(() => handleFetchLive(true), intervalMs);
     }, firstDelay);
     return () => {
       clearTimeout(firstTimer);
-      const id = (firstTimer as any)._intervalId;
-      if (id) clearInterval(id);
+      if (intervalId) clearInterval(intervalId);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoMin]);
@@ -185,7 +188,7 @@ function ExchangeRateEditor() {
     const { error } = await supabase
       .from("exchange_rates")
       .upsert(
-        { base_currency: "LKR", rates } as any,
+        { base_currency: "LKR", rates },
         { onConflict: "base_currency" }
       );
 
@@ -389,13 +392,11 @@ const SettingsPage = () => {
     if (!user) return;
     setExporting(true);
     try {
-      const backup: Record<string, any[]> = {};
+      const backup: Record<string, Record<string, unknown>[]> = {};
       for (const table of BACKUP_TABLES) {
-        const { data, error } = await supabase.
-        from(table as any).
-        select("*");
+        const { data, error } = await untyped.from(table).select("*");
         if (error) throw error;
-        backup[table] = (data || []).map((row: any) => {
+        backup[table] = ((data || []) as Record<string, unknown>[]).map((row) => {
           const { user_id, ...rest } = row;
           return rest;
         });
@@ -420,8 +421,8 @@ const SettingsPage = () => {
       a.click();
       URL.revokeObjectURL(url);
       toast({ title: "Backup downloaded!" });
-    } catch (err: any) {
-      toast({ title: "Export failed", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Export failed", description: errorMessage(err), variant: "destructive" });
     }
     setExporting(false);
   };
@@ -443,7 +444,7 @@ const SettingsPage = () => {
       // Delete existing data in reverse dependency order
       for (const table of [...BACKUP_TABLES].reverse()) {
         if (backupData[table]) {
-          await (supabase.from(table as any).delete() as any).eq("user_id", user.id);
+          await untyped.from(table).delete().eq("user_id", user.id);
         }
       }
 
@@ -452,25 +453,25 @@ const SettingsPage = () => {
         const rows = backupData[table];
         if (!rows || rows.length === 0) continue;
 
-        const withUserId = rows.map((row: any) => ({ ...row, user_id: user.id }));
+        const withUserId: Record<string, unknown>[] = (rows as Record<string, unknown>[]).map((row) => ({ ...row, user_id: user.id }));
 
         if (table === "categories") {
           // Categories can self-reference via parent_id — parents must exist before
           // the children that point at them, so insert in two passes.
-          const parents = withUserId.filter((r: any) => !r.parent_id);
-          const children = withUserId.filter((r: any) => r.parent_id);
+          const parents = withUserId.filter((r) => !r.parent_id);
+          const children = withUserId.filter((r) => r.parent_id);
           if (parents.length > 0) {
-            const { error } = await supabase.from(table as any).insert(parents as any);
+            const { error } = await untyped.from(table).insert(parents);
             if (error) throw new Error(`Failed to import ${table}: ${error.message}`);
           }
           if (children.length > 0) {
-            const { error } = await supabase.from(table as any).insert(children as any);
+            const { error } = await untyped.from(table).insert(children);
             if (error) throw new Error(`Failed to import ${table}: ${error.message}`);
           }
           continue;
         }
 
-        const { error } = await supabase.from(table as any).insert(withUserId as any);
+        const { error } = await untyped.from(table).insert(withUserId);
         if (error) throw new Error(`Failed to import ${table}: ${error.message}`);
       }
 
@@ -487,8 +488,8 @@ const SettingsPage = () => {
 
       await queryClient.invalidateQueries();
       toast({ title: "Data restored successfully!" });
-    } catch (err: any) {
-      toast({ title: "Import failed", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Import failed", description: errorMessage(err), variant: "destructive" });
     }
 
     setImporting(false);
@@ -520,7 +521,7 @@ const SettingsPage = () => {
 
 
       for (const table of RESET_TABLES) {
-        const { error } = await (supabase.from(table as any).delete() as any).eq("user_id", user.id);
+        const { error } = await untyped.from(table).delete().eq("user_id", user.id);
         if (error) throw new Error(`${table}: ${error.message}`);
       }
 
@@ -540,8 +541,8 @@ const SettingsPage = () => {
       // Reload so the app re-checks PIN state fresh — otherwise this tab would stay
       // "unlocked" in memory and skip straight past PIN setup for the fresh account.
       setTimeout(() => window.location.reload(), 800);
-    } catch (err: any) {
-      toast({ title: "Reset failed", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Reset failed", description: errorMessage(err), variant: "destructive" });
     }
     setResetting(false);
     setResetConfirm("");

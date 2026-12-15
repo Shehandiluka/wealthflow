@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/utils";
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -85,7 +86,7 @@ export function QuickNoteComposer({ onClose, autoFocus = true }: QuickNoteCompos
   const topAccounts = accounts.slice(0, 5);
   const topCategories = (() => {
     const counts = new Map<string, number>();
-    for (const tx of transactions as any[]) {
+    for (const tx of transactions) {
       if (!tx.category) continue;
       counts.set(tx.category, (counts.get(tx.category) ?? 0) + 1);
     }
@@ -109,7 +110,7 @@ export function QuickNoteComposer({ onClose, autoFocus = true }: QuickNoteCompos
     if (direct) return direct;
     const words = lower.split(/[^a-z0-9']+/).filter(w => w.length > 2);
     if (!words.length) return null;
-    for (const tx of transactions as any[]) {
+    for (const tx of transactions) {
       const hay = `${tx.description ?? ""} ${tx.category ?? ""}`.toLowerCase();
       if (words.some(w => hay.includes(w))) return tx.category as string;
     }
@@ -162,8 +163,8 @@ export function QuickNoteComposer({ onClose, autoFocus = true }: QuickNoteCompos
           category ? `→ ${category}` : null,
         ].filter(Boolean).join(" · "),
       });
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     } finally {
       setSaving(false);
     }

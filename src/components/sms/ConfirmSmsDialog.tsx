@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/utils";
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, ArrowRight, Plus, Trash2, Split } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -34,7 +35,7 @@ function detectSmsCurrency(message: string): Currency | null {
 // Convert using LKR-base rates table: rates[CUR] = CUR per 1 LKR
 function convert(amount: number, from: Currency, to: Currency, rates: Record<string, number>): number {
   if (from === to) return amount;
-  const r = (c: Currency) => rates?.[c] ?? (EXCHANGE_RATES as any)[c] ?? 1;
+  const r = (c: Currency) => rates?.[c] ?? (EXCHANGE_RATES as Record<string, number>)[c] ?? 1;
   const inLkr = amount / r(from);
   return inLkr * r(to);
 }
@@ -130,7 +131,7 @@ export function ConfirmSmsDialog({ sms, onClose }: Props) {
     setRows([]);
     // Quick notes may carry a guessed category as a trailing [Category] marker
     const guessed = /note/i.test(sms.sender)
-      ? sms.message.match(/\[([^\[\]]+)\]\s*$/)?.[1] ?? null
+      ? sms.message.match(/\[([^[\]]+)\]\s*$/)?.[1] ?? null
       : null;
     setCategory(
       sms.suggested_category ??
@@ -140,7 +141,7 @@ export function ConfirmSmsDialog({ sms, onClose }: Props) {
 
     setDescription(
       /note/i.test(sms.sender)
-        ? cleanNoteText(sms.message.replace(/\s*\[[^\[\]]+\]\s*$/, ""))
+        ? cleanNoteText(sms.message.replace(/\s*\[[^[\]]+\]\s*$/, ""))
         : describeSms(sms.sender, sms.message)
     );
     setDate((sms.parsed_date ?? sms.received_at).slice(0, 10));
@@ -225,10 +226,10 @@ export function ConfirmSmsDialog({ sms, onClose }: Props) {
         work[i].saved = true;
       }
       await finishDraft(work.length);
-    } catch (err: any) {
+    } catch (err) {
       toast({
         title: "Some items were not saved",
-        description: `${err.message} — saved items are marked; press Confirm again to save the rest.`,
+        description: `${errorMessage(err)} — saved items are marked; press Confirm again to save the rest.`,
         variant: "destructive",
       });
     } finally {
@@ -252,8 +253,8 @@ export function ConfirmSmsDialog({ sms, onClose }: Props) {
         date,
       });
       await finishDraft(1);
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     }
   };
 

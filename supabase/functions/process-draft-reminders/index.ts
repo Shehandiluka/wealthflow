@@ -27,13 +27,13 @@ function zonedParts(date: Date, timeZone: string) {
 }
 
 function categoryFromMessage(message: string): string | null {
-  return message.match(/\[([^\[\]]+)\]\s*$/)?.[1] ?? null;
+  return message.match(/\[([^[\]]+)\]\s*$/)?.[1] ?? null;
 }
 
 function cleanDescription(message: string): string {
   return (
     message
-      .replace(/\s*\[[^\[\]]+\]\s*$/, "")
+      .replace(/\s*\[[^[\]]+\]\s*$/, "")
       .replace(
         /(?:LKR|Rs\.?|INR|USD|EUR|GBP|AED|SGD|ILS|NIS|\$|€|£|₹|₪|₨)?\s*\b[0-9][0-9,]*(?:\.[0-9]{1,2})?\b\s*(?:LKR|Rs\.?|INR|USD|EUR|GBP|AED|SGD|ILS|NIS|\$|€|£|₹|₪|₨)?/i,
         " ",

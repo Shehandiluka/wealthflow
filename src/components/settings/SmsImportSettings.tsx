@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/utils";
 import { useState } from "react";
 import { Copy, Check, Plus, Trash2, KeyRound, Smartphone, Loader2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -47,10 +48,10 @@ export function SmsImportSettings() {
         default_account_id: accountId || null,
       });
       setNewKey(key);
-    } catch (e: any) {
+    } catch (e) {
       toast({
         title: "Error",
-        description: e.message ?? "Failed to create key",
+        description: errorMessage(e) ?? "Failed to create key",
         variant: "destructive",
       });
     }

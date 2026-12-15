@@ -1,4 +1,4 @@
-import { toLocalISODate } from "@/lib/utils";
+import { toLocalISODate, errorMessage } from "@/lib/utils";
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Plane, Plus, MapPin, Calendar, Loader2, Trash2, Eye, ChevronRight, CheckCircle2, RotateCcw, TrendingDown, TrendingUp, DollarSign } from "lucide-react";
@@ -69,8 +69,8 @@ function TripDetail({ trip, onBack, onTripUpdated }: { trip: Trip; onBack: () =>
       setAmount("");
       setDesc("");
       toast({ title: "Planned expense added!" });
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     }
   };
 
@@ -449,8 +449,8 @@ const TripsPage = () => {
       setBudget("");
       setNotes("");
       toast({ title: "Trip created!" });
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     }
   };
 

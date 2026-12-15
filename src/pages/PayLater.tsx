@@ -7,10 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import {
-  usePayLater, useCreatePayLaterTab, useAddPurchase, useAddPayment,
-  useMarkTabSettled, useDeletePayLaterTab, useDeletePurchase, useEditPayment, useDeletePayment, PayLaterTab,
-} from "@/hooks/usePayLater";
+import { usePayLater, useCreatePayLaterTab, useAddPurchase, useAddPayment, useMarkTabSettled, useDeletePayLaterTab, useDeletePurchase, useEditPayment, useDeletePayment, PayLaterTab, type PayLaterItem, type PayLaterPayment } from "@/hooks/usePayLater";
 import { useAccounts } from "@/hooks/useAccounts";
 import { useToast } from "@/hooks/use-toast";
 import { PullToRefreshWrapper } from "@/components/PullToRefreshWrapper";
@@ -19,7 +16,7 @@ import {
   ResponsiveDialog, ResponsiveDialogContent, ResponsiveDialogHeader, ResponsiveDialogTitle, ResponsiveDialogTrigger,
 } from "@/components/ui/responsive-dialog";
 import { CategorySelect } from "@/components/CategorySelect";
-import { toLocalISODate } from "@/lib/utils";
+import { toLocalISODate, errorMessage } from "@/lib/utils";
 
 const PayLaterPage = () => {
   const { data: tabs = [], isLoading } = usePayLater();
@@ -123,8 +120,8 @@ function AddTabDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
       onOpenChange(false);
       setStore(""); setDueDate("");
       toast({ title: "Tab opened!" });
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     }
   };
 
@@ -272,7 +269,7 @@ function TabCard({ tab, index, settled }: { tab: PayLaterTab; index: number; set
   );
 }
 
-function PurchaseRow({ item, currency, tabId, settled }: { item: any; currency: string; tabId: string; settled?: boolean }) {
+function PurchaseRow({ item, currency, tabId, settled }: { item: PayLaterItem; currency: string; tabId: string; settled?: boolean }) {
   const deletePurchase = useDeletePurchase();
   const { toast } = useToast();
 
@@ -297,7 +294,7 @@ function PurchaseRow({ item, currency, tabId, settled }: { item: any; currency: 
   );
 }
 
-function PaymentRow({ payment, currency, settled }: { payment: any; currency: string; settled?: boolean }) {
+function PaymentRow({ payment, currency, settled }: { payment: PayLaterPayment; currency: string; settled?: boolean }) {
   const deletePayment = useDeletePayment();
   const editPayment = useEditPayment();
   const { toast } = useToast();
@@ -313,8 +310,8 @@ function PaymentRow({ payment, currency, settled }: { payment: any; currency: st
       await editPayment.mutateAsync({ id: payment.id, amount: amt, note, paid_at: date, old_amount: payment.amount });
       setEditing(false);
       toast({ title: "Payment updated" });
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     }
   };
 
@@ -381,8 +378,8 @@ function AddPurchaseDialog({ open, onOpenChange, tabId }: { open: boolean; onOpe
       onOpenChange(false);
       setDesc(""); setAmount(""); setCategory("Other"); setDate(toLocalISODate(new Date()));
       toast({ title: "Purchase added" });
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     }
   };
 
@@ -446,8 +443,8 @@ function AddPaymentDialog({ open, onOpenChange, tabId, remaining, currency, pers
       onOpenChange(false);
       setAmount(""); setNote(""); setDate(""); setAccountId("");
       toast({ title: "Payment recorded" });
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     }
   };
 

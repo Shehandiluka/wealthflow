@@ -26,7 +26,7 @@ export function useRecurringTransactions() {
     queryKey: ["recurring-transactions", user?.id],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("recurring_transactions" as any)
+        .from("recurring_transactions")
         .select("*")
         .order("next_due");
       if (error) throw error;
@@ -50,8 +50,8 @@ export function useCreateRecurring() {
       // first EMI (and any other recurring rule) the moment it was added,
       // regardless of how far away its real due date was.
       const { data, error } = await supabase
-        .from("recurring_transactions" as any)
-        .insert({ ...item, user_id: user!.id } as any)
+        .from("recurring_transactions")
+        .insert({ ...item, user_id: user!.id })
         .select()
         .single();
       if (error) throw error;
@@ -68,8 +68,8 @@ export function useToggleRecurring() {
   return useMutation({
     mutationFn: async ({ id, is_active }: { id: string; is_active: boolean }) => {
       const { error } = await supabase
-        .from("recurring_transactions" as any)
-        .update({ is_active } as any)
+        .from("recurring_transactions")
+        .update({ is_active })
         .eq("id", id);
       if (error) throw error;
     },
@@ -82,7 +82,7 @@ export function useDeleteRecurring() {
   return useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase
-        .from("recurring_transactions" as any)
+        .from("recurring_transactions")
         .delete()
         .eq("id", id);
       if (error) throw error;

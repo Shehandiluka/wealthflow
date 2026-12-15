@@ -47,7 +47,7 @@ async function updateDebtInterestPaid(debtId: string, amount: number) {
 }
 
 /** Reverse the balance effect of an existing transaction */
-async function reverseTransactionBalance(tx: Transaction) {
+export async function reverseTransactionBalance(tx: Transaction) {
   const sign = tx.type === "income" ? -1 : tx.type === "expense" ? 1 : 1;
   await updateBalance(tx.account_id, tx.amount * sign);
   if (tx.type === "transfer" && tx.to_account_id) {
@@ -67,7 +67,7 @@ async function reverseTransactionBalance(tx: Transaction) {
 }
 
 /** Apply the balance effect of a transaction */
-async function applyTransactionBalance(tx: Transaction) {
+export async function applyTransactionBalance(tx: Transaction) {
   const sign = tx.type === "income" ? 1 : tx.type === "expense" ? -1 : -1;
   await updateBalance(tx.account_id, tx.amount * sign);
   if (tx.type === "transfer" && tx.to_account_id) {

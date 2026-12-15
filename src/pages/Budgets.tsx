@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { formatCurrency, Currency } from "@/lib/data";
-import { toLocalISODate } from "@/lib/utils";
+import { toLocalISODate, errorMessage } from "@/lib/utils";
 import {
   useBudgets, useUpsertBudget, useDeleteBudget, useCategorySpending,
   useCategorySpendingHistory, Budget,
@@ -85,16 +85,16 @@ const BudgetsPage = () => {
       setEditBudget(null);
       resetForm();
       toast({ title: "Budget saved!" });
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     }
   };
 
   const handleDelete = async (id: string) => {
     try {
       await deleteBudget.mutateAsync(id);
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Error", description: errorMessage(err), variant: "destructive" });
     }
   };
 
