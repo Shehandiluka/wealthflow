@@ -382,7 +382,7 @@ function ContactCard({ contact }: { contact: LendingContact }) {
                         )}
                       </div>
                       {tx.description && <p className="text-xs text-muted-foreground mt-0.5 ml-5.5 truncate">{tx.description}</p>}
-                      <p className="text-[11px] text-muted-foreground ml-5.5">{tx.date}</p>
+                      <p className="text-[11px] text-muted-foreground ml-5.5">{new Date(tx.date + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</p>
                     </div>
                     <div className="flex items-center gap-2">
                       <div className="text-right">
@@ -447,7 +447,7 @@ const LendingPage = () => {
       <div className="p-4 md:p-6 lg:p-8 max-w-4xl mx-auto space-y-6">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div>
-            <h1 className="text-2xl font-bold">Lend & Borrow</h1>
+            <h1 className="text-2xl font-display font-semibold tracking-tight">Lend & Borrow</h1>
             <p className="text-sm text-muted-foreground">Track money with friends</p>
           </div>
           <Button size="sm" onClick={() => setAddOpen(true)}>

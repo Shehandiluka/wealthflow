@@ -480,7 +480,7 @@ const TripsPage = () => {
   return (
     <div className="p-4 md:p-6 lg:p-8 max-w-4xl mx-auto space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Trips</h1>
+        <h1 className="text-2xl font-display font-semibold tracking-tight">Trips</h1>
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
             <Button size="sm" className="gap-1.5"><Plus className="h-3.5 w-3.5" /> New Trip</Button>
@@ -569,7 +569,7 @@ function TripCard({ trip, index, onClick, onDelete }: { trip: Trip; index: numbe
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: index * 0.05 }}
+      transition={{ delay: Math.min(index, 8) * 0.05 }}
       className="glass-card p-4 flex items-center gap-4 cursor-pointer hover:bg-secondary/30 transition-colors"
       onClick={onClick}
     >

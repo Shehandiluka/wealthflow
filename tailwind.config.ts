@@ -15,7 +15,7 @@ export default {
     extend: {
       fontFamily: {
         sans: ['IBM Plex Sans', 'sans-serif'],
-        display: ['Fraunces', 'IBM Plex Sans', 'serif'],
+        display: ['Fraunces Variable', 'Fraunces', 'IBM Plex Sans', 'serif'],
         mono: ['IBM Plex Mono', 'monospace'],
       },
       colors: {

@@ -116,7 +116,7 @@ function KpiTile({ icon, label, value, sub, tone = "default" }: KpiTileProps) {
       </div>
       <p
         className={cn(
-          "text-lg md:text-xl font-bold font-mono truncate",
+          "text-base sm:text-lg md:text-xl font-bold font-mono break-words leading-tight",
           tone === "success" && "text-success",
           tone === "destructive" && "text-destructive"
         )}
@@ -450,7 +450,7 @@ const AnalyticsPage = () => {
   return (
     <div className="p-4 md:p-6 lg:p-8 max-w-6xl mx-auto space-y-6">
       <div className="flex flex-col gap-3">
-        <h1 className="text-2xl font-bold">Analytics</h1>
+        <h1 className="text-2xl font-display font-semibold tracking-tight">Analytics</h1>
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <ToggleSelect options={tabOptions} value={tab} onValueChange={setTab} />
           <ToggleSelect options={RANGE_OPTIONS} value={range} onValueChange={setRange} />

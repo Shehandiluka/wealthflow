@@ -38,6 +38,8 @@ const typeConfig = {
   transfer: { icon: ArrowRightLeft, colorClass: "text-primary", bgClass: "bg-primary/10", label: "Transfer" },
 };
 
+const PAGE = 60;
+
 const TransactionsPage = () => {
   const { data: transactions = [], isLoading } = useTransactions();
   const { data: pendingData } = usePendingPayLaterItems();
@@ -56,6 +58,7 @@ const TransactionsPage = () => {
   const { recordServiceCharge } = useServiceChargeExpense();
   const [filter, setFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
+  const [visible, setVisible] = useState(PAGE);
   const [addOpen, setAddOpen] = useState(false);
   const [showPending, setShowPending] = useState(false);
   const [editTx, setEditTx] = useState<Transaction | null>(null);
@@ -148,9 +151,30 @@ const TransactionsPage = () => {
     toast({ title: "CSV downloaded!" });
   };
 
+  const q = search.trim().toLowerCase();
   const filtered = transactions
     .filter((tx) => filter === "all" || tx.type === filter)
-    .filter((tx) => tx.description.toLowerCase().includes(search.toLowerCase()) || tx.category.toLowerCase().includes(search.toLowerCase()));
+    .filter((tx) => !q || (tx.description || "").toLowerCase().includes(q) || (tx.category || "").toLowerCase().includes(q) || String(tx.amount).includes(q));
+
+  // Date-grouped, paged list: long histories stay quick to render and easy to scan.
+  const groups = useMemo(() => {
+    const today = toLocalISODate(new Date());
+    const y = new Date(); y.setDate(y.getDate() - 1);
+    const yesterday = toLocalISODate(y);
+    const out: { date: string; label: string; items: Transaction[] }[] = [];
+    for (const tx of filtered.slice(0, visible)) {
+      let g = out[out.length - 1];
+      if (!g || g.date !== tx.date) {
+        const d = new Date(tx.date + "T00:00:00");
+        const label = tx.date === today ? "Today" : tx.date === yesterday ? "Yesterday"
+          : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+        g = { date: tx.date, label, items: [] };
+        out.push(g);
+      }
+      g.items.push(tx);
+    }
+    return out;
+  }, [filtered, visible]);
 
   const handleAddTransaction = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -235,22 +259,15 @@ const TransactionsPage = () => {
   return (
     <PullToRefreshWrapper className="h-full">
     <div className="p-4 md:p-6 lg:p-8 max-w-4xl mx-auto space-y-4">
-      {/* Quick Add Bar */}
-      <QuickAddBar
-        lastUsedAccountId={smartDefaults.accountId}
-        lastUsedCategory={smartDefaults.category}
-        onOpenFull={() => {
-          if (!txAccountId && smartDefaults.accountId) setTxAccountId(smartDefaults.accountId);
-          setAddOpen(true);
-        }}
-      />
-
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <h1 className="text-2xl font-bold">Transactions</h1>
-        <div className="flex gap-1.5 sm:gap-2 flex-wrap">
-          <Button asChild size="sm" variant="outline" className="gap-1.5 h-9 text-xs relative">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl font-display font-semibold tracking-tight truncate">Transactions</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">{transactions.length} records</p>
+        </div>
+        <div className="flex gap-1.5 sm:gap-2 items-center shrink-0">
+          <Button asChild size="sm" variant="outline" className={`gap-1.5 h-10 px-3 text-xs relative ${pendingDrafts > 0 ? "" : "hidden sm:inline-flex"}`} aria-label="Drafts">
             <Link to="/sms-imports">
-              <Inbox className="h-3.5 w-3.5" /> Drafts
+              <Inbox className="h-4 w-4" /><span className="hidden sm:inline">Drafts</span>
               {pendingDrafts > 0 && (
                 <span className="ml-1 min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-primary-foreground text-[10px] flex items-center justify-center">
                   {pendingDrafts}
@@ -264,8 +281,8 @@ const TransactionsPage = () => {
             if (val === "all") exportCSV();
             else exportCSV(val);
           }}>
-            <SelectTrigger className="w-auto gap-1 sm:gap-1.5 h-9 text-xs bg-secondary border-border">
-              <Download className="h-3.5 w-3.5" />
+            <SelectTrigger className="w-auto gap-1 sm:gap-1.5 h-10 px-3 text-xs bg-secondary border-border [&>span:first-of-type]:hidden sm:[&>span:first-of-type]:inline" aria-label="Export">
+              <Download className="h-4 w-4" />
               <SelectValue placeholder="Export" />
             </SelectTrigger>
             <SelectContent>
@@ -279,8 +296,8 @@ const TransactionsPage = () => {
 
           <ResponsiveDialog open={addOpen} onOpenChange={handleDialogOpen}>
             <ResponsiveDialogTrigger asChild>
-              <Button size="sm" className="gap-1.5">
-                <Plus className="h-3.5 w-3.5" /> Full Form
+              <Button size="sm" className="gap-1.5 h-10 px-3.5">
+                <Plus className="h-4 w-4" /> Add
               </Button>
             </ResponsiveDialogTrigger>
             <ResponsiveDialogContent className="glass-card border-glass-border">
@@ -523,6 +540,16 @@ const TransactionsPage = () => {
         </div>
       </div>
 
+      {/* Quick Add Bar — the fastest way in, right under the title */}
+      <QuickAddBar
+        lastUsedAccountId={smartDefaults.accountId}
+        lastUsedCategory={smartDefaults.category}
+        onOpenFull={() => {
+          if (!txAccountId && smartDefaults.accountId) setTxAccountId(smartDefaults.accountId);
+          setAddOpen(true);
+        }}
+      />
+
       {pendingPurchases.length > 0 && (
         <div className="glass-card overflow-hidden">
           <button
@@ -573,21 +600,20 @@ const TransactionsPage = () => {
           <Input
             placeholder="Search transactions..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setVisible(PAGE); }}
             className="pl-9 bg-secondary border-border"
           />
         </div>
-        <div className="flex gap-1.5 flex-wrap">
+        <div className="grid grid-cols-4 gap-1 p-1 rounded-lg bg-secondary/60 sm:w-auto">
           {["all", "income", "expense", "transfer"].map((f) => (
-            <Button
+            <button
               key={f}
-              variant={filter === f ? "default" : "outline"}
-              size="sm"
-              onClick={() => setFilter(f)}
-              className="capitalize text-xs"
+              type="button"
+              onClick={() => { setFilter(f); setVisible(PAGE); }}
+              className={`capitalize text-xs font-medium h-9 px-3 rounded-md transition-colors ${filter === f ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
             >
               {f}
-            </Button>
+            </button>
           ))}
         </div>
       </div>
@@ -597,43 +623,47 @@ const TransactionsPage = () => {
           <p>No transactions found. Add your first transaction!</p>
         </div>
       ) : (
-        <div className="glass-card divide-y divide-border overflow-hidden">
-          {filtered.map((tx, i) => {
-            const config = typeConfig[tx.type as keyof typeof typeConfig] || typeConfig.expense;
-            const Icon = config.icon;
-
-            return (
-              <SwipeToDelete
-                key={tx.id}
-                itemLabel="Transaction deleted"
-                onDelete={() => deleteTransaction.mutate(tx)}
-              >
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ delay: i * 0.03 }}
-                  className="flex items-center gap-3 p-4 hover:bg-secondary/30 transition-colors cursor-pointer"
-                  onClick={() => { setDetailTx(tx); setDetailOpen(true); }}
-                >
-                  {(() => {
-                    const isTransfer = tx.type === "transfer";
-                    const from = accounts.find(a => a.id === tx.account_id);
-                    const to = accounts.find(a => a.id === tx.to_account_id);
-                    const rate = tx.exchange_rate || 1;
-                    const received = tx.amount * rate - (tx.transfer_charge || 0);
-                    const title = isTransfer
-                      ? `${from?.name || "Account"} → ${to?.name || "Account"}`
-                      : tx.description;
-                    const subtitle = isTransfer
-                      ? (tx.description && tx.description !== "Transfer" ? `${tx.description} · ${tx.date}` : tx.date)
-                      : `${tx.category} · ${tx.date}`;
-                    return (
-                      <>
-                        <div className={`h-9 w-9 rounded-lg ${config.bgClass} flex items-center justify-center shrink-0`}>
+        <div className="space-y-4">
+          {groups.map((g) => (
+            <section key={g.date} aria-label={g.label}>
+              <div className="sticky top-[env(safe-area-inset-top,0px)] z-20 -mx-4 px-4 md:mx-0 md:px-1 py-2 bg-background/95 backdrop-blur flex items-baseline justify-between">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{g.label}</h2>
+                <span className="text-[11px] text-muted-foreground font-mono">{g.items.length}</span>
+              </div>
+              <div className="glass-card divide-y divide-border overflow-hidden">
+                {g.items.map((tx, i) => {
+                  const config = typeConfig[tx.type as keyof typeof typeConfig] || typeConfig.expense;
+                  const Icon = config.icon;
+                  const isTransfer = tx.type === "transfer";
+                  const from = accounts.find(a => a.id === tx.account_id);
+                  const to = accounts.find(a => a.id === tx.to_account_id);
+                  const rate = tx.exchange_rate || 1;
+                  const received = tx.amount * rate - (tx.transfer_charge || 0);
+                  const [mainCat, subCat] = (tx.category || "").split(" > ");
+                  const title = isTransfer
+                    ? `${from?.name || "Account"} → ${to?.name || "Account"}`
+                    : tx.description || subCat || mainCat || "Transaction";
+                  const subtitle = isTransfer
+                    ? (tx.description && tx.description !== "Transfer" ? tx.description : "Transfer")
+                    : [tx.description ? tx.category : subCat ? mainCat : null, from?.name].filter(Boolean).join(" · ");
+                  return (
+                    <SwipeToDelete
+                      key={tx.id}
+                      itemLabel="Transaction deleted"
+                      onDelete={() => deleteTransaction.mutate(tx)}
+                    >
+                      <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ delay: Math.min(i, 8) * 0.03 }}
+                        className="flex items-center gap-3 px-4 py-3.5 min-h-[64px] hover:bg-secondary/30 active:bg-secondary/50 transition-colors cursor-pointer"
+                        onClick={() => { setDetailTx(tx); setDetailOpen(true); }}
+                      >
+                        <div className={`h-10 w-10 rounded-xl ${config.bgClass} flex items-center justify-center shrink-0`}>
                           <Icon className={`h-4 w-4 ${config.colorClass}`} />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium truncate">{title}</p>
+                          <p className="text-[15px] font-medium truncate">{title}</p>
                           <p className="text-xs text-muted-foreground truncate">{subtitle}</p>
                         </div>
                         <div className="text-right shrink-0">
@@ -641,23 +671,25 @@ const TransactionsPage = () => {
                             {tx.type === "income" ? "+" : tx.type === "expense" ? "-" : ""}
                             {formatCurrency(tx.amount, (from?.currency || tx.currency) as Currency)}
                           </p>
-                          {isTransfer ? (
-                            <p className="text-[10px] text-muted-foreground">
+                          {isTransfer && (
+                            <p className="text-[11px] text-muted-foreground font-mono">
                               → {formatCurrency(received, (to?.currency || tx.currency) as Currency)}
                               {tx.transfer_charge ? ` · fee ${tx.transfer_charge}` : ""}
                             </p>
-                          ) : (
-                            <p className="text-[10px] text-muted-foreground uppercase">{config.label}</p>
                           )}
                         </div>
-                      </>
-                    );
-                  })()}
-                  <Pencil className="h-3.5 w-3.5 text-muted-foreground shrink-0 ml-1" />
-                </motion.div>
-              </SwipeToDelete>
-            );
-          })}
+                      </motion.div>
+                    </SwipeToDelete>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+          {filtered.length > visible && (
+            <Button variant="outline" className="w-full h-11" onClick={() => setVisible((v) => v + PAGE)}>
+              Show more ({filtered.length - visible} left)
+            </Button>
+          )}
         </div>
       )}
     </div>

@@ -49,7 +49,7 @@ const Dashboard = () => {
         <QuickNoteDraft />
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <section aria-labelledby="overview-heading" className="lg:col-span-2 space-y-6">
+          <section aria-labelledby="overview-heading" className="lg:col-span-2 flex flex-col gap-6 min-w-0">
             <h2 id="overview-heading" className="sr-only">Balances and recent activity</h2>
             <NetWorthWidget />
             <FinancialHealthScore />
@@ -58,7 +58,7 @@ const Dashboard = () => {
             <RecentTransactions />
           </section>
 
-          <section aria-labelledby="insights-heading" className="space-y-6">
+          <section aria-labelledby="insights-heading" className="flex flex-col gap-6 min-w-0">
             <h2 id="insights-heading" className="sr-only">Budgets, upcoming payments and insights</h2>
             <BudgetAlerts />
             <UpcomingRecurring />

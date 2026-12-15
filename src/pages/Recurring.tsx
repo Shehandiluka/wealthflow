@@ -109,15 +109,15 @@ const RecurringPage = () => {
 
   return (
     <div className="p-4 md:p-6 lg:p-8 max-w-4xl mx-auto space-y-6">
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <div>
-          <h1 className="text-2xl font-bold">Recurring</h1>
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-display font-semibold tracking-tight">Recurring</h1>
           <p className="text-sm text-muted-foreground">Auto-logged subscriptions & salary</p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" className="gap-1.5" onClick={handleProcessNow} disabled={processing}>
+        <div className="flex items-center gap-2 shrink-0">
+          <Button size="sm" variant="outline" className="gap-1.5 h-10" onClick={handleProcessNow} disabled={processing}>
             {processing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-            Process Due Now
+            <span className="sm:hidden">Run due</span><span className="hidden sm:inline">Process Due Now</span>
           </Button>
           <ResponsiveDialog open={addOpen} onOpenChange={setAddOpen}>
             <ResponsiveDialogTrigger asChild>
@@ -214,7 +214,7 @@ const RecurringPage = () => {
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.05 }}
+                transition={{ delay: Math.min(i, 8) * 0.05 }}
                 className="p-4"
               >
                 <div className="flex items-center justify-between gap-3">
@@ -225,16 +225,19 @@ const RecurringPage = () => {
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">Paused</span>
                       )}
                     </div>
-                    <div className="flex items-center gap-2 mt-1 flex-wrap">
-                      <span className="text-xs text-muted-foreground capitalize">{item.frequency}</span>
-                      <span className="text-xs text-muted-foreground">·</span>
-                      <span className="text-xs text-muted-foreground">{item.category}</span>
-                      <span className="text-xs text-muted-foreground">·</span>
-                      <span className="text-xs text-muted-foreground flex items-center gap-1">
-                        <Calendar className="h-3 w-3" />
-                        {item.next_due}
-                      </span>
-                    </div>
+                    <p className="text-xs text-muted-foreground mt-1 truncate">
+                      <span className="capitalize">{item.frequency}</span> · {item.category}
+                    </p>
+                    {(() => {
+                      const overdue = item.is_active && item.next_due < toLocalISODate(new Date());
+                      return (
+                        <p className={`text-xs mt-1 flex items-center gap-1 ${overdue ? "text-destructive font-medium" : "text-muted-foreground"}`}>
+                          <Calendar className="h-3 w-3" />
+                          {overdue ? "Overdue · was due " : "Next: "}
+                          {new Date(item.next_due + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                        </p>
+                      );
+                    })()}
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
                     <p className={`text-sm font-semibold font-mono ${item.type === "income" ? "text-success" : item.type === "expense" ? "text-destructive" : "text-foreground"}`}>

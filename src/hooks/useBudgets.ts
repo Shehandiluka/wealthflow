@@ -67,6 +67,13 @@ export function useDeleteBudget() {
   });
 }
 
+/** "Food > Dry" counts toward both "Food > Dry" and "Food". */
+function withParent(category: string | null): string[] {
+  if (!category) return [""];
+  const parent = category.split(" > ")[0];
+  return parent !== category ? [category, parent] : [category];
+}
+
 /**
  * Spend per category+currency for each of the last `monthsBack` months
  * (not including the current month) — used for month-over-month comparison,
@@ -94,8 +101,11 @@ export function useCategorySpendingHistory(monthsBack = 4) {
       const byMonth: Record<string, number> = {};
       (data || []).forEach((tx) => {
         const month = tx.date.slice(0, 7);
-        const key = `${month}::${tx.category}::${tx.currency}`;
-        byMonth[key] = (byMonth[key] || 0) + Number(tx.amount);
+        // A budget on a main category ("Food") also covers its sub-categories ("Food > Dry").
+        for (const cat of withParent(tx.category)) {
+          const key = `${month}::${cat}::${tx.currency}`;
+          byMonth[key] = (byMonth[key] || 0) + Number(tx.amount);
+        }
       });
       return byMonth;
     },
@@ -126,8 +136,10 @@ export function useCategorySpending(month?: string) {
       // (say) into one misleading total.
       const spending: Record<string, number> = {};
       (data || []).forEach((tx) => {
-        const key = `${tx.category}::${tx.currency}`;
-        spending[key] = (spending[key] || 0) + Number(tx.amount);
+        for (const cat of withParent(tx.category)) {
+          const key = `${cat}::${tx.currency}`;
+          spending[key] = (spending[key] || 0) + Number(tx.amount);
+        }
       });
       return spending;
     },

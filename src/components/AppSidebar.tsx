@@ -70,13 +70,13 @@ export function AppSidebar() {
   const { theme, toggleTheme } = useTheme();
 
   return (
-    <aside className="hidden md:flex flex-col w-64 min-h-screen bg-sidebar border-r border-sidebar-border p-4">
+    <aside className="hidden md:flex flex-col w-64 shrink-0 sticky top-0 h-screen bg-sidebar border-r border-sidebar-border p-4">
       <div className="mb-6 px-3">
         <div className="font-display text-xl">WealthFlow</div>
         <p className="text-xs text-muted-foreground mt-1">Smart Money Manager</p>
       </div>
 
-      <nav className="flex-1 space-y-5 overflow-y-auto">
+      <nav className="flex-1 min-h-0 space-y-4 overflow-y-auto no-scrollbar -mx-1 px-1">
         {navGroups.map((group) => (
           <div key={group.label}>
             <p className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/45">
@@ -88,7 +88,7 @@ export function AppSidebar() {
                   key={item.url}
                   to={item.url}
                   end={item.url === "/"}
-                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-sidebar-foreground hover:bg-sidebar-accent transition-colors"
+                  className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-sidebar-foreground hover:bg-sidebar-accent transition-colors"
                   activeClassName="bg-sidebar-accent text-primary font-medium"
                 >
                   <item.icon className="h-4 w-4" />

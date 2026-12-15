@@ -26,10 +26,13 @@ export function useBudgetAlertCheck() {
 
       if (!budgets) return;
 
-      const budget = budgets.find((b) => b.category === category);
+      // The expense's own sub-category budget wins; otherwise its main category's.
+      const parent = category.split(" > ")[0];
+      const budget = budgets.find((b) => b.category === category) ?? budgets.find((b) => b.category === parent);
       if (!budget) return;
+      category = budget.category;
 
-      const spent = spending[category] || 0;
+      const spent = spending[`${budget.category}::${budget.currency}`] || 0;
       const limit = Number(budget.monthly_limit);
       const percent = limit > 0 ? (spent / limit) * 100 : 0;
 

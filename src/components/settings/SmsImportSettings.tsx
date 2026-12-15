@@ -57,10 +57,10 @@ export function SmsImportSettings() {
   };
 
   return (
-    <Card className="glass">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Smartphone className="h-5 w-5 text-primary" />
+    <Card className="glass-card shadow-none">
+      <CardHeader className="p-5 pb-3 space-y-2">
+        <CardTitle className="flex items-center gap-2 text-sm font-semibold text-muted-foreground tracking-normal">
+          <Smartphone className="h-4 w-4 text-primary" />
           SMS Import (Apple Shortcut)
         </CardTitle>
         <CardDescription>
@@ -68,7 +68,7 @@ export function SmsImportSettings() {
           Shortcut. Each message is parsed and saved as a transaction automatically.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-6">
+      <CardContent className="p-5 pt-0 space-y-6">
         {/* Webhook URL */}
         <div className="space-y-1.5">
           <Label>Webhook URL</Label>

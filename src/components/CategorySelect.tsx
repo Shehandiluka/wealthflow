@@ -22,7 +22,7 @@ export function CategorySelect({ value, onValueChange, placeholder = "Select cat
 
   return (
     <Select value={value} onValueChange={onValueChange}>
-      <SelectTrigger className={className || `bg-secondary ${compact ? "w-[120px] text-xs" : ""}`}><SelectValue placeholder={compact ? "Category" : placeholder} /></SelectTrigger>
+      <SelectTrigger className={className || `bg-secondary ${compact ? "w-[120px] text-xs" : ""}`}><SelectValue placeholder={compact ? "Category" : placeholder}>{value ? (compact ? value.split(" > ").pop() : value.split(" > ").join(" › ")) : undefined}</SelectValue></SelectTrigger>
       <SelectContent>
         {parents.map(parent => {
           const children = categories.filter(c => c.parent_id === parent.id);

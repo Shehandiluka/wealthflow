@@ -77,7 +77,7 @@ export function TransactionDetails({ transaction: tx, open, onOpenChange, onEdit
                 {formatCurrency(tx.amount, fromCur)}
               </p>
               <p className="text-xs text-muted-foreground truncate">
-                {tx.date} · <span className="capitalize">{tx.type}</span>
+                {longDate(tx.date)} · <span className="capitalize">{tx.type}</span>
               </p>
             </div>
           </div>
@@ -113,7 +113,7 @@ export function TransactionDetails({ transaction: tx, open, onOpenChange, onEdit
           <div className="divide-y divide-border">
             {!isTransfer && <Row label="Category" value={tx.category} />}
             {tx.description && <Row label="Description" value={tx.description} />}
-            <Row label="Date" value={tx.date} />
+            <Row label="Date" value={longDate(tx.date)} />
             {isTransfer && fromCur !== toCur && (
               <Row label="Exchange rate" value={`1 ${fromCur} = ${rate} ${toCur}`} />
             )}
@@ -154,4 +154,8 @@ export function TransactionDetails({ transaction: tx, open, onOpenChange, onEdit
       </ResponsiveDialogContent>
     </ResponsiveDialog>
   );
+}
+
+function longDate(d: string) {
+  return new Date(d + "T00:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 }

@@ -99,6 +99,7 @@ export function QuickAddBar({ lastUsedAccountId, lastUsedCategory, onAdded, onOp
         <Input
           ref={amountRef}
           type="number"
+          inputMode="decimal"
           value={amount}
           onChange={e => setAmount(e.target.value)}
           onKeyDown={handleKeyDown}
@@ -117,7 +118,7 @@ export function QuickAddBar({ lastUsedAccountId, lastUsedCategory, onAdded, onOp
           size="sm"
           onClick={handleQuickAdd}
           disabled={!amount || createTransaction.isPending}
-          className="shrink-0 h-9 w-9 p-0"
+          className="shrink-0 h-10 w-10 p-0"
         >
           {createTransaction.isPending ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -153,7 +154,7 @@ export function QuickAddBar({ lastUsedAccountId, lastUsedCategory, onAdded, onOp
         <button
           type="button"
           onClick={() => setExpanded(!expanded)}
-          className="text-[11px] text-muted-foreground flex items-center gap-0.5 hover:text-foreground transition-colors"
+          className="text-xs text-muted-foreground flex items-center gap-0.5 hover:text-foreground transition-colors py-2 -my-1.5"
         >
           {expanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
           {expanded ? "Less" : "Note & account"}
@@ -161,7 +162,7 @@ export function QuickAddBar({ lastUsedAccountId, lastUsedCategory, onAdded, onOp
         <button
           type="button"
           onClick={onOpenFull}
-          className="text-[11px] text-primary hover:underline"
+          className="text-xs text-primary hover:underline py-2 -my-1.5"
         >
           Full form →
         </button>

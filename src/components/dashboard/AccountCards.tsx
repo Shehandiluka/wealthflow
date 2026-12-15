@@ -41,7 +41,7 @@ export function AccountCards() {
               key={account.id}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.08, duration: 0.4 }}
+              transition={{ delay: Math.min(i, 8) * 0.08, duration: 0.4 }}
               className="glass-card-hover p-4 flex items-center gap-3 cursor-pointer"
             >
               <div className="h-10 w-10 rounded-lg bg-secondary flex items-center justify-center shrink-0">

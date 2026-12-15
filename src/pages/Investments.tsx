@@ -196,7 +196,7 @@ const InvestmentsPage = () => {
   return (
     <div className="p-4 md:p-6 lg:p-8 max-w-4xl mx-auto space-y-6">
       <div className="flex items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold">Investments</h1>
+        <h1 className="text-2xl font-display font-semibold tracking-tight">Investments</h1>
         <div className="flex items-center gap-2">
           <ResponsiveDialog open={typesOpen} onOpenChange={setTypesOpen}>
             <ResponsiveDialogTrigger asChild>
@@ -218,7 +218,7 @@ const InvestmentsPage = () => {
                 {customTypes.map(t => (
                   <div key={t.id} className="flex items-center justify-between bg-secondary/50 rounded-lg px-3 py-2 text-sm">
                     <span className="capitalize">{t.name}</span>
-                    <Button size="icon" variant="ghost" aria-label={`Delete ${t.name} type`} className="h-7 w-7" onClick={() => deleteType.mutate(t.id)}>
+                    <Button size="icon" variant="ghost" aria-label={`Delete ${t.name} type`} className="h-10 w-10" onClick={() => deleteType.mutate(t.id)}>
                       <X className="h-3.5 w-3.5" />
                     </Button>
                   </div>
@@ -253,15 +253,15 @@ const InvestmentsPage = () => {
       </div>
 
       {currencyBreakdown.length <= 1 ? (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-3 gap-2 sm:gap-4">
           {[
-            { label: "Portfolio Value", value: formatCurrency(totalValue, (currencyBreakdown[0]?.[0] || "LKR") as Currency), sub: null },
-            { label: "Total Invested", value: formatCurrency(totalInvested, (currencyBreakdown[0]?.[0] || "LKR") as Currency), sub: null },
-            { label: "Total Returns", value: formatCurrency(totalGain, (currencyBreakdown[0]?.[0] || "LKR") as Currency), sub: `+${gainPercent}%` },
+            { label: "Value", value: formatCurrency(totalValue, (currencyBreakdown[0]?.[0] || "LKR") as Currency), sub: null },
+            { label: "Invested", value: formatCurrency(totalInvested, (currencyBreakdown[0]?.[0] || "LKR") as Currency), sub: null },
+            { label: "Return", value: formatCurrency(totalGain, (currencyBreakdown[0]?.[0] || "LKR") as Currency), sub: `${Number(gainPercent) >= 0 ? "+" : ""}${gainPercent}%` },
           ].map((stat, i) => (
-            <motion.div key={stat.label} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08 }} className="glass-card p-4 text-center">
-              <p className="text-xs text-muted-foreground mb-1">{stat.label}</p>
-              <p className="text-xl font-bold font-mono">{stat.value}</p>
+            <motion.div key={stat.label} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.08 }} className="glass-card p-3 sm:p-4 text-center min-w-0">
+              <p className="text-[11px] sm:text-xs text-muted-foreground mb-1">{stat.label}</p>
+              <p className="text-sm sm:text-xl font-bold font-mono break-all leading-tight">{stat.value}</p>
               {stat.sub && <p className="text-xs text-success font-medium mt-0.5">{stat.sub}</p>}
             </motion.div>
           ))}
@@ -276,7 +276,7 @@ const InvestmentsPage = () => {
               const gain = totals.value - totals.invested;
               const pct = totals.invested > 0 ? ((gain / totals.invested) * 100).toFixed(1) : "0";
               return (
-                <motion.div key={cur} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08 }} className="glass-card p-4">
+                <motion.div key={cur} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.08 }} className="glass-card p-4">
                   <p className="text-xs font-semibold text-muted-foreground tracking-normal mb-2">{cur}</p>
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">Value</span>
@@ -309,7 +309,7 @@ const InvestmentsPage = () => {
             const gainPct = inv.invested > 0 ? ((gain / inv.invested) * 100).toFixed(1) : "0";
             const isPositive = gain >= 0;
             return (
-              <motion.div key={inv.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08 }} className="glass-card-hover p-4 sm:p-5 flex items-center gap-3 sm:gap-4">
+              <motion.div key={inv.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.08 }} className="glass-card-hover p-4 sm:p-5 flex items-center gap-3 sm:gap-4">
                 <div className="h-10 w-10 sm:h-12 sm:w-12 rounded-xl bg-secondary flex items-center justify-center shrink-0"><Icon className="h-5 w-5 sm:h-6 sm:w-6 text-primary" /></div>
                 <div className="flex-1 min-w-0">
                   <p className="font-medium truncate text-sm sm:text-base">{inv.name}</p>
@@ -323,12 +323,12 @@ const InvestmentsPage = () => {
                     ({gainPct}%)
                   </div>
                 </div>
-                <Button size="sm" variant="outline" className="shrink-0 gap-1" onClick={() => setContributeFor(inv)}>
+                <Button size="sm" variant="outline" className="shrink-0 gap-1 h-10 min-w-10" onClick={() => setContributeFor(inv)} aria-label={`Invest more in ${inv.name}`}>
                   <Plus className="h-3.5 w-3.5" /><span className="hidden sm:inline">Invest</span>
                 </Button>
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
-                    <Button size="icon" variant="ghost" aria-label={`Delete ${inv.name}`} className="shrink-0 h-8 w-8 text-muted-foreground hover:text-destructive">
+                    <Button size="icon" variant="ghost" aria-label={`Delete ${inv.name}`} className="shrink-0 h-10 w-10 text-muted-foreground hover:text-destructive">
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   </AlertDialogTrigger>

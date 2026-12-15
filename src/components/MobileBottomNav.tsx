@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useLocation } from "react-router-dom";
 import { NavLink } from "@/components/NavLink";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -71,6 +72,9 @@ export function MobileBottomNav() {
   const [moreOpen, setMoreOpen] = useState(false);
   const { signOut } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { pathname } = useLocation();
+  // Highlight "More" when the current page lives inside it.
+  const inMore = moreGroups.some((g) => g.items.some((i) => pathname.startsWith(i.url)));
 
   return (
     <>
@@ -90,12 +94,13 @@ export function MobileBottomNav() {
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 25, stiffness: 300 }}
-              className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-card border-t border-border rounded-t-2xl p-4 pb-8 space-y-1 max-h-[75vh] overflow-y-auto"
+              className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-card border-t border-border rounded-t-2xl px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] max-h-[85dvh] overflow-y-auto overscroll-contain"
             >
-              <div className="flex items-center justify-between mb-3 px-1">
-                <span className="text-sm font-semibold">More</span>
-                <button onClick={() => setMoreOpen(false)} aria-label="Close more menu" className="p-1 rounded-lg hover:bg-secondary">
-                  <X className="h-4 w-4 text-muted-foreground" />
+              <div className="mx-auto mb-2 h-1.5 w-12 rounded-full bg-muted-foreground/30" />
+              <div className="flex items-center justify-between mb-2 px-1">
+                <span className="text-base font-semibold">More</span>
+                <button onClick={() => setMoreOpen(false)} aria-label="Close more menu" className="h-10 w-10 -mr-2 grid place-items-center rounded-full hover:bg-secondary">
+                  <X className="h-5 w-5 text-muted-foreground" />
                 </button>
               </div>
 
@@ -105,14 +110,15 @@ export function MobileBottomNav() {
                     <p className="px-3 mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
                       {group.label}
                     </p>
-                    <div className="space-y-1">
+                    {/* Icon grid: every page is one tap away without scrolling a long list. */}
+                    <div className="grid grid-cols-3 gap-2">
                       {group.items.map((item) => (
                         <NavLink
                           key={item.url}
                           to={item.url}
                           end={false}
-                          className="flex items-center gap-3 px-3 py-3 rounded-xl text-sm text-foreground hover:bg-secondary transition-colors"
-                          activeClassName="bg-secondary text-primary font-medium"
+                          className="flex flex-col items-center justify-center gap-1.5 h-[76px] px-1 rounded-xl bg-secondary/40 text-xs text-foreground text-center leading-tight active:scale-[0.97] transition"
+                          activeClassName="bg-primary/15 text-primary font-medium ring-1 ring-primary/40"
                           onClick={() => setMoreOpen(false)}
                         >
                           <item.icon className="h-5 w-5" />
@@ -124,23 +130,22 @@ export function MobileBottomNav() {
                 ))}
               </div>
 
-              <div className="border-t border-border my-2" />
-
-              <button
-                onClick={toggleTheme}
-                className="flex items-center gap-3 px-3 py-3 rounded-xl text-sm text-foreground hover:bg-secondary transition-colors w-full"
-              >
-                {theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-                <span>{theme === "dark" ? "Light Mode" : "Dark Mode"}</span>
-              </button>
-
-              <button
-                onClick={signOut}
-                className="flex items-center gap-3 px-3 py-3 rounded-xl text-sm text-foreground hover:bg-secondary transition-colors w-full"
-              >
-                <LogOut className="h-5 w-5" />
-                <span>Sign Out</span>
-              </button>
+              <div className="grid grid-cols-2 gap-2 mt-4 pt-4 border-t border-border">
+                <button
+                  onClick={toggleTheme}
+                  className="flex items-center justify-center gap-2 h-12 rounded-xl bg-secondary/40 text-sm text-foreground active:scale-[0.98] transition"
+                >
+                  {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                  <span>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
+                </button>
+                <button
+                  onClick={signOut}
+                  className="flex items-center justify-center gap-2 h-12 rounded-xl bg-secondary/40 text-sm text-destructive active:scale-[0.98] transition"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>Sign out</span>
+                </button>
+              </div>
             </motion.div>
           </>
         )}
@@ -148,13 +153,13 @@ export function MobileBottomNav() {
 
       {/* Bottom tab bar */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-card/90 backdrop-blur-xl border-t border-border safe-area-bottom">
-        <div className="flex items-center justify-around py-2">
+        <div className="flex items-stretch py-1.5">
           {mainItems.map((item) => (
             <NavLink
               key={item.url}
               to={item.url}
               end={item.url === "/"}
-              className="flex flex-col items-center gap-0.5 px-3 py-1.5 text-muted-foreground transition-colors"
+              className="flex-1 flex flex-col items-center gap-0.5 py-1.5 text-muted-foreground transition-colors active:scale-95"
               activeClassName="text-primary"
             >
               <item.icon className="h-5 w-5" />
@@ -163,7 +168,8 @@ export function MobileBottomNav() {
           ))}
           <button
             onClick={() => setMoreOpen(true)}
-            className="flex flex-col items-center gap-0.5 px-3 py-1.5 text-muted-foreground transition-colors"
+            aria-label="More pages"
+            className={`flex-1 flex flex-col items-center gap-0.5 py-1.5 transition-colors active:scale-95 ${inMore ? "text-primary" : "text-muted-foreground"}`}
           >
             <MoreHorizontal className="h-5 w-5" />
             <span className="text-[10px] font-medium">More</span>

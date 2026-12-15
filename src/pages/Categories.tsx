@@ -121,7 +121,7 @@ const CategoriesPage = () => {
     <div className="p-4 md:p-6 lg:p-8 max-w-4xl mx-auto space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
-          <h1 className="text-2xl font-bold">Categories</h1>
+          <h1 className="text-2xl font-display font-semibold tracking-tight">Categories</h1>
           <p className="text-sm text-muted-foreground">
             {parents.length} {tab} categories · {categories.filter(c => c.parent_id && parents.some(p => p.id === c.parent_id)).length} subcategories
           </p>
@@ -240,7 +240,7 @@ const CategoriesPage = () => {
                 key={parent.id}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.03 }}
+                transition={{ delay: Math.min(i, 8) * 0.03 }}
                 className="glass-card overflow-hidden"
               >
                 <Collapsible open={isExpanded} onOpenChange={() => toggleExpand(parent.id)}>
@@ -260,12 +260,12 @@ const CategoriesPage = () => {
                       </button>
                     </CollapsibleTrigger>
                     <div className="flex gap-1 shrink-0">
-                      <Button variant="ghost" size="icon" aria-label="Edit category" className="h-8 w-8" onClick={() => openEdit(parent)}>
+                      <Button variant="ghost" size="icon" aria-label="Edit category" className="h-10 w-10" onClick={() => openEdit(parent)}>
                         <Pencil className="h-3.5 w-3.5" />
                       </Button>
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
-                          <Button variant="ghost" size="icon" aria-label="Delete category" className="h-8 w-8 text-destructive hover:text-destructive">
+                          <Button variant="ghost" size="icon" aria-label="Delete category" className="h-10 w-10 text-destructive hover:text-destructive">
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
                         </AlertDialogTrigger>
@@ -302,12 +302,12 @@ const CategoriesPage = () => {
                               <Tag className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                               <span className="text-sm flex-1 min-w-0 truncate">{child.name}</span>
                               <div className="flex gap-1 shrink-0">
-                                <Button variant="ghost" size="icon" aria-label="Edit subcategory" className="h-7 w-7" onClick={() => openEdit(child)}>
+                                <Button variant="ghost" size="icon" aria-label="Edit subcategory" className="h-10 w-10" onClick={() => openEdit(child)}>
                                   <Pencil className="h-3 w-3" />
                                 </Button>
                                 <AlertDialog>
                                   <AlertDialogTrigger asChild>
-                                    <Button variant="ghost" size="icon" aria-label="Delete subcategory" className="h-7 w-7 text-destructive hover:text-destructive">
+                                    <Button variant="ghost" size="icon" aria-label="Delete subcategory" className="h-10 w-10 text-destructive hover:text-destructive">
                                       <Trash2 className="h-3 w-3" />
                                     </Button>
                                   </AlertDialogTrigger>

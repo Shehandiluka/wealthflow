@@ -1,6 +1,7 @@
 import { CalendarClock, ArrowUpRight, ArrowDownLeft, ArrowLeftRight } from "lucide-react";
 import { useRecurringTransactions } from "@/hooks/useRecurring";
-import { CURRENCY_SYMBOLS, Currency } from "@/lib/data";
+import { formatCurrency, Currency } from "@/lib/data";
+import { Link } from "react-router-dom";
 import { format, differenceInDays, parseISO } from "date-fns";
 
 export function UpcomingRecurring() {
@@ -14,7 +15,7 @@ export function UpcomingRecurring() {
       if (!r.is_active) return false;
       const due = parseISO(r.next_due);
       const diff = differenceInDays(due, today);
-      return diff >= 0 && diff <= 7;
+      return diff <= 7; // overdue ones stay visible until they are processed
     })
     .sort((a, b) => parseISO(a.next_due).getTime() - parseISO(b.next_due).getTime());
 
@@ -44,6 +45,7 @@ export function UpcomingRecurring() {
 
   const dueLabel = (dateStr: string) => {
     const diff = differenceInDays(parseISO(dateStr), today);
+    if (diff < 0) return `Overdue · was due ${format(parseISO(dateStr), "MMM d")}`;
     if (diff === 0) return "Today";
     if (diff === 1) return "Tomorrow";
     return format(parseISO(dateStr), "EEE, MMM d");
@@ -54,7 +56,7 @@ export function UpcomingRecurring() {
       <div className="flex items-center gap-2">
         <CalendarClock className="h-4 w-4 text-primary" />
         <h2 className="text-sm font-semibold text-muted-foreground tracking-normal">
-          Upcoming (7 days)
+          Upcoming & overdue
         </h2>
       </div>
 
@@ -65,9 +67,10 @@ export function UpcomingRecurring() {
       ) : (
         <div className="space-y-2">
           {upcoming.map((r) => (
-            <div
+            <Link
               key={r.id}
-              className="flex items-center justify-between p-3 rounded-lg bg-secondary/30 hover:bg-secondary/50 transition-colors"
+              to="/recurring"
+              className="flex items-center justify-between gap-3 p-3 rounded-lg bg-secondary/30 hover:bg-secondary/50 transition-colors"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="shrink-0">{typeIcon(r.type)}</div>
@@ -75,19 +78,18 @@ export function UpcomingRecurring() {
                   <p className="text-sm font-medium truncate">
                     {r.description || r.category}
                   </p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className={`text-xs ${differenceInDays(parseISO(r.next_due), today) < 0 ? "text-destructive" : "text-muted-foreground"}`}>
                     {dueLabel(r.next_due)}
                   </p>
                 </div>
               </div>
-              <p className={`text-sm font-semibold shrink-0 ${
+              <p className={`text-sm font-semibold font-mono shrink-0 ${
                 r.type === "income" ? "text-success" : "text-foreground"
               }`}>
                 {r.type === "income" ? "+" : "-"}
-                {CURRENCY_SYMBOLS[r.currency as Currency] || r.currency}{" "}
-                {r.amount.toLocaleString()}
+                {formatCurrency(r.amount, r.currency as Currency)}
               </p>
-            </div>
+            </Link>
           ))}
         </div>
       )}

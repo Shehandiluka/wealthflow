@@ -37,7 +37,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   return (
     <div className="flex min-h-screen w-full bg-background">
       <AppSidebar />
-      <main className="flex-1 overflow-auto pb-20 md:pb-0 pt-[env(safe-area-inset-top,0px)]">
+      <main className="flex-1 min-w-0 overflow-x-clip pb-[calc(9rem+env(safe-area-inset-bottom,0px))] md:pb-24 pt-[env(safe-area-inset-top,0px)]">
         {children}
       </main>
       <MobileBottomNav />

@@ -13,7 +13,7 @@ export function PullToRefreshWrapper({ children, className = "" }: Props) {
   const showIndicator = pullDistance > 10 || refreshing;
 
   return (
-    <div ref={containerRef} className={`relative overflow-y-auto ${className}`}>
+    <div ref={containerRef} className={`relative ${className}`}>
       {showIndicator && (
         <div
           className="flex items-center justify-center transition-all duration-200 pointer-events-none"

@@ -364,9 +364,9 @@ export function CategoryTrends<T extends Tx>({ transactions, amountOf, currency,
             </div>
           )}
 
-          <div className="flex justify-end gap-3 mb-1 text-[11px]">
-            <button type="button" onClick={expandAll} className="text-primary hover:underline">Expand all</button>
-            <button type="button" onClick={collapseAll} className="text-primary hover:underline">Collapse all</button>
+          <div className="flex justify-end gap-4 mb-1 text-xs">
+            <button type="button" onClick={expandAll} className="text-primary hover:underline py-2">Expand all</button>
+            <button type="button" onClick={collapseAll} className="text-primary hover:underline py-2">Collapse all</button>
           </div>
 
           {/* Month-by-month table */}

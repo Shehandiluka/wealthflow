@@ -188,7 +188,7 @@ const BudgetsPage = () => {
     <div className="p-4 md:p-6 lg:p-8 max-w-4xl mx-auto space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
-          <h1 className="text-2xl font-bold">Budget Goals</h1>
+          <h1 className="text-2xl font-display font-semibold tracking-tight">Budget Goals</h1>
           <p className="text-sm text-muted-foreground">{currentMonth}</p>
         </div>
         <ResponsiveDialog open={addOpen} onOpenChange={(v) => { setAddOpen(v); if (!v) resetForm(); }}>
@@ -272,7 +272,7 @@ const BudgetsPage = () => {
                 <motion.div
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: i * 0.05 }}
+                  transition={{ delay: Math.min(i, 8) * 0.05 }}
                   className="p-4 space-y-2.5"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
@@ -289,7 +289,7 @@ const BudgetsPage = () => {
                         {formatCurrency(spent, budget.currency as Currency)}
                         <span className="text-muted-foreground"> / {formatCurrency(limitAmt, budget.currency as Currency)}</span>
                       </span>
-                      <button onClick={() => openEdit(budget)} aria-label="Edit budget" className="text-muted-foreground hover:text-foreground">
+                      <button onClick={() => openEdit(budget)} aria-label="Edit budget" className="p-2.5 -m-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary">
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
                     </div>

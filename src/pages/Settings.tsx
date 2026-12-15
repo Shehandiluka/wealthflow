@@ -561,7 +561,7 @@ const SettingsPage = () => {
 
       <nav
         aria-label="Settings sections"
-        className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1"
+        className="sticky top-[env(safe-area-inset-top,0px)] z-20 flex gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4 md:mx-0 md:px-0 py-2 bg-background/95 backdrop-blur"
       >
         {[
           { id: "settings-profile", label: "Profile" },
@@ -579,7 +579,7 @@ const SettingsPage = () => {
           <a
             key={s.id}
             href={"#" + s.id}
-            className="shrink-0 px-3 py-1.5 rounded-full text-xs font-medium text-muted-foreground bg-secondary/50 hover:bg-secondary hover:text-foreground transition-colors whitespace-nowrap"
+            className="shrink-0 h-9 inline-flex items-center px-3.5 rounded-full text-xs font-medium text-muted-foreground bg-secondary/60 hover:bg-secondary hover:text-foreground transition-colors whitespace-nowrap"
           >
             {s.label}
           </a>

@@ -23,7 +23,10 @@ export function usePullToRefresh() {
     if (!el) return;
 
     const onTouchStart = (e: TouchEvent) => {
-      if (el.scrollTop <= 0 && !refreshing) {
+      // Only start a pull when the page itself is at the very top — otherwise a
+      // normal swipe-down to scroll back up would trigger a refresh.
+      const atTop = el.scrollTop <= 0 && (window.scrollY || document.documentElement.scrollTop) <= 0;
+      if (atTop && !refreshing) {
         startY.current = e.touches[0].clientY;
         setPulling(true);
       }
@@ -32,7 +35,7 @@ export function usePullToRefresh() {
     const onTouchMove = (e: TouchEvent) => {
       if (!pulling || refreshing) return;
       const dy = e.touches[0].clientY - startY.current;
-      if (dy > 0) {
+      if (dy > 0 && window.scrollY <= 0) {
         setPullDistance(Math.min(dy * 0.5, threshold * 1.5));
       }
     };

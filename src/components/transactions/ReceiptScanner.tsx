@@ -109,8 +109,8 @@ export function ReceiptScanner() {
   return (
     <ResponsiveDialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) reset(); }}>
       <ResponsiveDialogTrigger asChild>
-        <Button size="sm" variant="outline" className="gap-1.5">
-          <Camera className="h-3.5 w-3.5" /> Scan
+        <Button size="sm" variant="outline" className="gap-1.5 h-10 px-3" aria-label="Scan receipt">
+          <Camera className="h-4 w-4" /><span className="hidden sm:inline">Scan</span>
         </Button>
       </ResponsiveDialogTrigger>
       <ResponsiveDialogContent className="glass-card border-glass-border">

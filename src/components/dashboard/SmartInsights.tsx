@@ -3,41 +3,60 @@ import { Lightbulb } from "lucide-react";
 import { useTransactions } from "@/hooks/useTransactions";
 import { useMemo } from "react";
 import { formatCurrency, Currency } from "@/lib/data";
+import { useConvertToBase } from "@/hooks/useExchangeRates";
+import { toLocalYearMonth } from "@/lib/utils";
 
 export function SmartInsights() {
   const { data: transactions = [] } = useTransactions();
+  const convert = useConvertToBase();
 
+  // Everything here is "this month so far", converted to LKR — the same basis
+  // as the Financial Health card, so the numbers never contradict each other.
   const insights = useMemo(() => {
     const results: string[] = [];
-    const expenses = transactions.filter(t => t.type === "expense");
-    const income = transactions.filter(t => t.type === "income");
+    if (transactions.length === 0) return ["📝 Add your accounts and transactions to see smart insights here!"];
+    const now = new Date();
+    const month = toLocalYearMonth(now);
+    const prevMonth = toLocalYearMonth(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+    const sum = (type: string, m: string) => transactions
+      .filter((t) => t.type === type && t.date.startsWith(m))
+      .reduce((s, t) => s + convert(t.amount, t.currency as Currency), 0);
 
-    const totalExpense = expenses.reduce((s, t) => s + t.amount, 0);
-    const totalIncome = income.reduce((s, t) => s + t.amount, 0);
-
-    if (totalIncome > 0 && totalExpense > 0) {
-      const savingsRate = ((totalIncome - totalExpense) / totalIncome * 100).toFixed(0);
-      results.push(`💡 Your savings rate is ${savingsRate}% — ${Number(savingsRate) > 20 ? "great job!" : "try to save more!"}`);
+    const spent = sum("expense", month);
+    const earned = sum("income", month);
+    if (earned > 0) {
+      const rate = Math.round(((earned - spent) / earned) * 100);
+      results.push(rate >= 20
+        ? `💡 You're keeping ${rate}% of this month's income — great job!`
+        : rate >= 0
+          ? `💡 You're keeping ${rate}% of this month's income — aim for 20%.`
+          : `⚠️ This month you've spent ${formatCurrency(spent - earned)} more than you earned.`);
     }
 
-    // Top spending category
-    const catMap = new Map<string, number>();
-    expenses.forEach(t => catMap.set(t.category, (catMap.get(t.category) || 0) + t.amount));
-    const sorted = Array.from(catMap.entries()).sort((a, b) => b[1] - a[1]);
-    if (sorted.length > 0) {
-      const pct = totalExpense > 0 ? Math.round((sorted[0][1] / totalExpense) * 100) : 0;
-      results.push(`📊 ${sorted[0][0]} is your top expense (${pct}% of total spending)`);
-    }
+    const cats = new Map<string, number>();
+    transactions.filter((t) => t.type === "expense" && t.date.startsWith(month)).forEach((t) => {
+      const main = (t.category || "Other").split(" > ")[0];
+      cats.set(main, (cats.get(main) || 0) + convert(t.amount, t.currency as Currency));
+    });
+    const top = [...cats.entries()].sort((a, b) => b[1] - a[1])[0];
+    if (top && spent > 0) results.push(`📊 ${top[0]} is ${Math.round((top[1] / spent) * 100)}% of this month's spending.`);
 
-    if (transactions.length === 0) {
-      results.push("📝 Add your accounts and transactions to see smart insights here!");
+    // Pace vs last month, at the same day of the month.
+    const day = now.getDate();
+    const prevSoFar = transactions
+      .filter((t) => t.type === "expense" && t.date.startsWith(prevMonth) && Number(t.date.slice(8, 10)) <= day)
+      .reduce((s, t) => s + convert(t.amount, t.currency as Currency), 0);
+    if (prevSoFar > 0 && spent > 0) {
+      const diff = Math.round(((spent - prevSoFar) / prevSoFar) * 100);
+      if (Math.abs(diff) >= 10) {
+        results.push(diff > 0
+          ? `📈 Spending is ${diff}% higher than at this point last month.`
+          : `📉 Spending is ${Math.abs(diff)}% lower than at this point last month.`);
+      }
     }
-
-    if (totalExpense > totalIncome && totalIncome > 0) {
-      results.push("⚠️ You're spending more than you earn this period");
-    }
-
+    if (results.length === 0) results.push("✅ Nothing unusual this month so far.");
     return results.slice(0, 3);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [transactions]);
 
   return (

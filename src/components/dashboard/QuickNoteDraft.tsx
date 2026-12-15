@@ -22,7 +22,7 @@ export function QuickNoteDraft() {
           </button>
           <Link
             to="/sms-imports"
-            className="text-[11px] text-muted-foreground hover:text-foreground flex items-center gap-1"
+            className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 py-2 px-1 -my-2"
           >
             <Inbox className="h-3 w-3" /> Draft Inbox
           </Link>

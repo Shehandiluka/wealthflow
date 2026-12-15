@@ -52,7 +52,7 @@ const PayLaterPage = () => {
       <div className="p-4 md:p-6 lg:p-8 max-w-4xl mx-auto space-y-6">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div>
-            <h1 className="text-2xl font-bold">Pay Later</h1>
+            <h1 className="text-2xl font-display font-semibold tracking-tight">Pay Later</h1>
             <p className="text-sm text-muted-foreground">Track store tabs & IOUs</p>
           </div>
           <AddTabDialog open={addTabOpen} onOpenChange={setAddTabOpen} />
@@ -92,7 +92,7 @@ const PayLaterPage = () => {
               <div>
                 <button
                   onClick={() => setShowSettled(!showSettled)}
-                  className="text-xs text-muted-foreground hover:text-foreground transition-colors mb-2"
+                  className="text-xs text-muted-foreground hover:text-foreground transition-colors mb-2 py-2"
                 >
                   {showSettled ? "Hide" : "Show"} {settledTabs.length} settled tab{settledTabs.length > 1 ? "s" : ""}
                 </button>
@@ -182,7 +182,7 @@ function TabCard({ tab, index, settled }: { tab: PayLaterTab; index: number; set
       <motion.div
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: index * 0.03 }}
+        transition={{ delay: Math.min(index, 8) * 0.03 }}
         className={`glass-card overflow-hidden ${settled ? "opacity-60" : ""}`}
       >
         <button
@@ -279,8 +279,8 @@ function PurchaseRow({ item, currency, tabId, settled }: { item: any; currency: 
   return (
     <div className="flex items-center justify-between py-1.5 px-2 rounded bg-destructive/5 group">
       <div>
-        <p className="text-xs">{item.description || item.category || "Purchase"}</p>
-        <p className="text-[10px] text-muted-foreground">{item.purchased_at}{item.category ? ` · ${item.category}` : ""}</p>
+        <p className="text-sm">{item.description || item.category || "Purchase"}</p>
+        <p className="text-[11px] text-muted-foreground">{prettyDate(item.purchased_at)}{item.category && item.description ? ` · ${item.category}` : ""}</p>
       </div>
       <div className="flex items-center gap-1">
         <p className="text-xs font-mono text-destructive">{formatCurrency(item.amount, currency as Currency)}</p>
@@ -506,3 +506,7 @@ function AddPaymentDialog({ open, onOpenChange, tabId, remaining, currency, pers
 }
 
 export default PayLaterPage;
+
+function prettyDate(d: string) {
+  return new Date(d + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}

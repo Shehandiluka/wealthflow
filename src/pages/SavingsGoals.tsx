@@ -236,7 +236,7 @@ const SavingsGoalsPage = () => {
   return (
     <div className="p-4 md:p-6 lg:p-8 max-w-4xl mx-auto space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Savings Goals</h1>
+        <h1 className="text-2xl font-display font-semibold tracking-tight">Savings Goals</h1>
         <ResponsiveDialog open={addOpen} onOpenChange={(v) => { setAddOpen(v); if (!v) resetForm(); }}>
           <ResponsiveDialogTrigger asChild>
             <Button size="sm" className="gap-1.5"><Plus className="h-3.5 w-3.5" /> New Goal</Button>
@@ -262,7 +262,7 @@ const SavingsGoalsPage = () => {
             const isExpanded = expandedGoal === goal.id;
             return (
               <SwipeToDelete key={goal.id} onDelete={() => handleDelete(goal)} itemLabel="Goal removed">
-                <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06 }} className="glass-card p-5 space-y-4">
+                <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.06 }} className="glass-card p-5 space-y-4">
                   <div className="flex items-center justify-between flex-wrap gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
@@ -279,13 +279,13 @@ const SavingsGoalsPage = () => {
                         <StatusIcon className="h-3.5 w-3.5" />
                         {status.label}
                       </div>
-                      <Button variant="ghost" size="icon" aria-label="Pin goal" className="h-7 w-7" onClick={() => togglePin(goal)}>
+                      <Button variant="ghost" size="icon" aria-label="Pin goal" className="h-10 w-10" onClick={() => togglePin(goal)}>
                         <Pin className={cn("h-3.5 w-3.5", goal.is_pinned ? "text-primary" : "text-muted-foreground")} />
                       </Button>
-                      <Button variant="ghost" size="icon" aria-label="Edit goal" className="h-7 w-7" onClick={() => openEdit(goal)}>
+                      <Button variant="ghost" size="icon" aria-label="Edit goal" className="h-10 w-10" onClick={() => openEdit(goal)}>
                         <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
                       </Button>
-                      <Button variant="ghost" size="icon" aria-label="Delete goal" className="h-7 w-7" onClick={() => handleDelete(goal)}>
+                      <Button variant="ghost" size="icon" aria-label="Delete goal" className="h-10 w-10" onClick={() => handleDelete(goal)}>
                         <Trash2 className="h-3.5 w-3.5 text-destructive" />
                       </Button>
                     </div>
@@ -304,7 +304,7 @@ const SavingsGoalsPage = () => {
                     <div className="rounded-lg bg-muted/50 p-3 text-xs space-y-1">
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Target date</span>
-                        <span>{new Date(goal.target_date).toLocaleDateString()}</span>
+                        <span>{new Date(goal.target_date + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Need to save monthly</span>
@@ -366,7 +366,7 @@ const SavingsGoalsPage = () => {
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       <Button variant="outline" size="sm" onClick={() => toggleArchive(goal)}>Restore</Button>
-                      <Button variant="ghost" size="icon" aria-label="Delete goal" className="h-7 w-7" onClick={() => handleDelete(goal)}>
+                      <Button variant="ghost" size="icon" aria-label="Delete goal" className="h-10 w-10" onClick={() => handleDelete(goal)}>
                         <Trash2 className="h-3.5 w-3.5 text-destructive" />
                       </Button>
                     </div>
@@ -436,7 +436,7 @@ function ContributionHistory({ goalId, currency }: { goalId: string; currency: s
           contributions.map((c) => (
             <div key={c.id} className="flex items-center justify-between text-xs py-1">
               <div>
-                <span>{new Date(c.date).toLocaleDateString()}</span>
+                <span>{new Date(c.date + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</span>
                 {c.note && <span className="text-muted-foreground"> · {c.note}</span>}
               </div>
               <div className="flex items-center gap-2">

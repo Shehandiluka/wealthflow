@@ -111,7 +111,7 @@ const AccountsPage = () => {
     <div className="p-4 md:p-6 lg:p-8 max-w-4xl mx-auto space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Accounts</h1>
+          <h1 className="text-2xl font-display font-semibold tracking-tight">Accounts</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
             Total Balance: <span className="font-mono font-semibold text-foreground">{formatCurrency(totalBalance)}</span>
           </p>
@@ -230,7 +230,7 @@ const AccountsPage = () => {
                     key={account.id}
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: i * 0.05 }}
+                    transition={{ delay: Math.min(i, 8) * 0.05 }}
                     className="glass-card-hover p-4 sm:p-5 flex items-center gap-3 sm:gap-4 cursor-pointer"
                     onClick={() => setEditAccount({ id: account.id, name: account.name, currency: account.currency, transfer_charge: account.transfer_charge })}
                   >

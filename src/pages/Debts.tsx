@@ -40,6 +40,12 @@ function dueBadge(daysUntil: number): { label: string; className: string } {
 
 /** This month's interest owed, given the debt's interest settings and current outstanding balance. */
 
+function ordinal(n: number) {
+  const v = n % 100;
+  const suffix = v >= 11 && v <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";
+  return `${n}${suffix}`;
+}
+
 const DebtsPage = () => {
   const { data: debts = [], isLoading } = useDebts();
   const { data: accounts = [] } = useAccounts();
@@ -264,7 +270,7 @@ const DebtsPage = () => {
   return (
     <div className="p-4 md:p-6 lg:p-8 max-w-4xl mx-auto space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Debts & EMI</h1>
+        <h1 className="text-2xl font-display font-semibold tracking-tight">Debts & EMI</h1>
         <ResponsiveDialog open={addOpen} onOpenChange={setAddOpen}>
           <ResponsiveDialogTrigger asChild>
             <Button size="sm" className="gap-1.5"><Plus className="h-3.5 w-3.5" /> Add Debt</Button>
@@ -279,19 +285,17 @@ const DebtsPage = () => {
         </ResponsiveDialog>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="glass-card p-5">
-          <p className="text-xs text-muted-foreground mb-1">Total Outstanding</p>
-          <p className="text-2xl font-bold font-mono text-destructive">{formatCurrency(totalDebt)}</p>
-        </motion.div>
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="glass-card p-5">
-          <p className="text-xs text-muted-foreground mb-1">Monthly EMI (principal)</p>
-          <p className="text-2xl font-bold font-mono text-warning">{formatCurrency(totalEmi)}</p>
-        </motion.div>
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="glass-card p-5">
-          <p className="text-xs text-muted-foreground mb-1">Monthly Interest (est.)</p>
-          <p className="text-2xl font-bold font-mono text-warning">{formatCurrency(totalMonthlyInterest)}</p>
-        </motion.div>
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
+        {[
+          { label: "Outstanding", value: totalDebt, tone: "text-destructive" },
+          { label: "EMI / month", value: totalEmi, tone: "text-warning" },
+          { label: "Interest / month", value: totalMonthlyInterest, tone: "text-warning" },
+        ].map((k, i) => (
+          <motion.div key={k.label} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }} className="glass-card p-3 sm:p-5 min-w-0">
+            <p className="text-[11px] sm:text-xs text-muted-foreground mb-1 leading-tight">{k.label}</p>
+            <p className={`text-sm sm:text-2xl font-bold font-mono leading-tight break-all ${k.tone}`}>{formatCurrency(k.value)}</p>
+          </motion.div>
+        ))}
       </div>
 
       {debts.length === 0 ? (
@@ -312,7 +316,7 @@ const DebtsPage = () => {
                 const monthlyInterest = computeMonthlyInterest(debt);
                 return (
                   <SwipeToDelete key={debt.id} onDelete={() => handleDelete(debt)} itemLabel="Debt removed">
-                    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.1 }} className="glass-card p-5 space-y-4">
+                    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.1 }} className="glass-card p-5 space-y-4">
                       <div className="flex items-center justify-between flex-wrap gap-2">
                         <div>
                           <p className="font-medium">{debt.name}</p>
@@ -331,12 +335,12 @@ const DebtsPage = () => {
                         <div className="flex items-center gap-2">
                           <div className={cn("flex items-center gap-1.5 text-xs px-2 py-1 rounded-full font-medium", badge.className)}>
                             <Calendar className="h-3.5 w-3.5" />
-                            {badge.label} (the {debt.due_date}th)
+                            {badge.label} · {ordinal(debt.due_date)}
                           </div>
-                          <Button variant="ghost" size="icon" aria-label="Edit debt" className="h-7 w-7" onClick={() => openEdit(debt)}>
+                          <Button variant="ghost" size="icon" aria-label="Edit debt" className="h-10 w-10" onClick={() => openEdit(debt)}>
                             <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
                           </Button>
-                          <Button variant="ghost" size="icon" aria-label="Delete debt" className="h-7 w-7" onClick={() => handleDelete(debt)}>
+                          <Button variant="ghost" size="icon" aria-label="Delete debt" className="h-10 w-10" onClick={() => handleDelete(debt)}>
                             <Trash2 className="h-3.5 w-3.5 text-destructive" />
                           </Button>
                         </div>
@@ -393,7 +397,7 @@ const DebtsPage = () => {
                             <span className="text-xs text-success font-medium flex items-center gap-1">
                               <CheckCircle2 className="h-3.5 w-3.5" /> Settled
                             </span>
-                            <Button variant="ghost" size="icon" aria-label="Delete debt" className="h-7 w-7" onClick={() => handleDelete(debt)}>
+                            <Button variant="ghost" size="icon" aria-label="Delete debt" className="h-10 w-10" onClick={() => handleDelete(debt)}>
                               <Trash2 className="h-3.5 w-3.5 text-destructive" />
                             </Button>
                           </div>

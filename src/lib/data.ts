@@ -110,15 +110,16 @@ export const netWorthTrend = [
 ];
 
 export function formatCurrency(amount: number, currency: Currency = 'LKR'): string {
-  const symbol = CURRENCY_SYMBOLS[currency];
-  const absAmount = Math.abs(amount);
+  const symbol = CURRENCY_SYMBOLS[currency] ?? `${currency} `;
+  const sign = amount < 0 ? '-' : '';
+  // Round to cents first so float noise (45337.659944) never leaks into the UI.
+  const absAmount = Math.round(Math.abs(amount) * 100) / 100;
   if (absAmount >= 1000000) {
-    return `${amount < 0 ? '-' : ''}${symbol}${(absAmount / 1000000).toFixed(2)}M`;
+    return `${sign}${symbol}${(absAmount / 1000000).toFixed(2)}M`;
   }
-  if (absAmount >= 1000) {
-    return `${amount < 0 ? '-' : ''}${symbol}${absAmount.toLocaleString()}`;
-  }
-  return `${amount < 0 ? '-' : ''}${symbol}${absAmount}`;
+  // Whole numbers stay clean (Rs.1,500); anything with cents always shows two digits (Rs.580.90).
+  const digits = Number.isInteger(absAmount) ? 0 : 2;
+  return `${sign}${symbol}${absAmount.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }
 
 export function convertToBase(amount: number, fromCurrency: Currency): number {
