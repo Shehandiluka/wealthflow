@@ -6,8 +6,13 @@
 // Recent, Today, This month, Budgets, Drafts and Undo last.
 // Tap one, then keep tapping: wallet -> (destination wallet | category) ->
 // type the amount -> optional note -> Save.
-// The category screen lists every category and subcategory at once, and
-// "New category" adds one (main or under an existing one) without leaving the chat.
+// The category screen lists every category and subcategory at once (most-used
+// ones first), and "New category" adds one without leaving the chat.
+//
+// Fastest way: just type "1500 dry food" (or "+50000 salary" for income). The
+// bot picks the wallet you used last and guesses the category from the words
+// (category names, then what you called similar entries before), and shows
+// one card to Save — or change the type, wallet or category with a tap.
 //
 // On Save the bot creates the transaction and updates the wallet balance(s)
 // in the same order the app does (insert row, then update_account_balance).
@@ -66,6 +71,9 @@ type State = {
   lbCurrency?: string | null; // the person's balance currency, null for a fresh person
   lbOwed?: number; // what is outstanding in the direction this repayment settles
   base?: number; // the amount in the person's currency, when the wallet's differs
+  // Quick entry ("1500 dry food") and shortcuts
+  quick?: boolean; // started from typed text; confirm card offers change buttons
+  recent?: string[]; // most-used categories, shown first on the category screen
 };
 
 type LbAction = "lent" | "borrowed" | "repaid_to_me" | "repaid_by_me";
@@ -360,6 +368,9 @@ function view(st: State, accounts: Account[], cats: Category[]): { text: string;
     const parents = cats.filter((c) => !c.parent_id && (c.kind === kind || c.kind === "both"));
     const other = kind === "income" ? "Other Income" : "Other";
     const rows: Button[][] = [];
+    if (st.recent?.length) {
+      rows.push(...chunk(st.recent.map((c, i) => ({ text: `⭐ ${c.replace(" > ", " › ")}`, callback_data: `r:${i}` })), 2));
+    }
     // Every category on one screen: the main one on its own row, its
     // subcategories underneath in pairs.
     for (const p of parents) {
@@ -467,7 +478,7 @@ function view(st: State, accounts: Account[], cats: Category[]): { text: string;
       ? [[{ text: `සම්පූර්ණ ඉතිරිය: ${money(st.lbOwed!, cur)}`, callback_data: "lf" }]]
       : [];
     return {
-      text: `${head}\n\n✏️ මුදල type කරලා එවන්න (${cur}). උදා: <code>1500</code>`,
+      text: `${head}\n\n✏️ මුදල type කරලා එවන්න (${cur}). Note එකත් එකට දාන්න පුළුවන්: <code>1500 keells</code>`,
       rows: [...full, [cancel]],
     };
   }
@@ -488,9 +499,16 @@ function view(st: State, accounts: Account[], cats: Category[]): { text: string;
     };
   }
 
+  const change: Button[] = st.quick && (st.type === "expense" || st.type === "income")
+    ? [
+      { text: st.type === "expense" ? "⇄ Income" : "⇄ Expense", callback_data: "ct" },
+      { text: "👛 Wallet", callback_data: "cw" },
+      { text: "🏷 Category", callback_data: "cc" },
+    ]
+    : [];
   return {
     text: `${head}\n\nSave කරන්නද?`,
-    rows: [[{ text: "✅ Save", callback_data: "ok" }], [cancel]],
+    rows: [[{ text: "✅ Save", callback_data: "ok" }], ...(change.length ? [change] : []), [cancel]],
   };
 }
 
@@ -1283,7 +1301,122 @@ async function onMenu(chatId: number, messageId: number, data: string) {
 
 const WELCOME =
   "👋 <b>WealthFlow bot</b>\n\nයට තියෙන බොත්තම් වලින් පටන් ගන්න: " +
-  "Expense, Income.\nTransfer, balances, reports, budgets, undo වගේ ඒවා <b>Menu</b> එකේ.";
+  "Expense, Income.\nTransfer, balances, reports, budgets, undo වගේ ඒවා <b>Menu</b> එකේ.\n\n" +
+  "⚡ <b>ඉක්මන් ක්‍රමය:</b> කෙලින්ම type කරන්න — <code>1500 dry food</code> හෝ <code>+50000 salary</code>. " +
+  "Wallet එකයි category එකයි bot එක තෝරලා, Save කරන්න එක tap එකයි.";
+
+// ---------- quick entry helpers ----------
+
+type RecentTx = { account_id: string; category: string; description: string | null };
+
+async function loadRecent(type: "expense" | "income"): Promise<RecentTx[]> {
+  const { data, error } = await admin
+    .from("transactions")
+    .select("account_id, category, description, created_at")
+    .eq("user_id", USER_ID)
+    .eq("type", type)
+    .order("created_at", { ascending: false })
+    .limit(200);
+  if (error) throw error;
+  return (data ?? []) as RecentTx[];
+}
+
+/** The most-used categories among recent entries (up to 4), for the ⭐ row. */
+function topCategories(recent: RecentTx[], cats: Category[], kind: string): string[] {
+  const valid = new Set<string>();
+  for (const c of cats) {
+    if (c.kind !== kind && c.kind !== "both") continue;
+    if (!c.parent_id) valid.add(c.name);
+    else {
+      const p = cats.find((x) => x.id === c.parent_id);
+      if (p) valid.add(`${p.name} > ${c.name}`);
+    }
+  }
+  const count = new Map<string, number>();
+  recent.slice(0, 120).forEach((t) => {
+    if (valid.has(t.category)) count.set(t.category, (count.get(t.category) ?? 0) + 1);
+  });
+  return [...count].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([c]) => c);
+}
+
+const norm = (s: string) => s.toLowerCase().normalize("NFKC").trim();
+
+/**
+ * Guess the category for a typed note: a word that names a subcategory or
+ * category first ("dry", "water bill"), then the category most often used for
+ * earlier entries whose note shares a word with this one ("keells").
+ */
+function guessCategory(note: string, cats: Category[], kind: string, recent: RecentTx[]): string | undefined {
+  const text = norm(note);
+  if (!text) return undefined;
+  const words = text.split(/[\s,.;:!?()/-]+/).filter((w) => w.length >= 3);
+  const mine = cats.filter((c) => c.kind === kind || c.kind === "both");
+  const fullName = (c: Category) => {
+    if (!c.parent_id) return c.name;
+    const p = cats.find((x) => x.id === c.parent_id);
+    return p ? `${p.name} > ${c.name}` : undefined;
+  };
+  const named = (c: Category) => {
+    const n = norm(c.name);
+    return n.length >= 3 && (text.includes(n) || words.some((w) => n.startsWith(w) || w.startsWith(n)));
+  };
+  const sub = mine.find((c) => c.parent_id && named(c));
+  if (sub) return fullName(sub);
+  const main = mine.find((c) => !c.parent_id && named(c));
+  if (main) return main.name;
+
+  const valid = new Set(mine.map(fullName).filter(Boolean) as string[]);
+  const votes = new Map<string, number>();
+  for (const t of recent) {
+    if (!t.description || !valid.has(t.category)) continue;
+    const d = norm(t.description);
+    if (words.some((w) => d.includes(w))) votes.set(t.category, (votes.get(t.category) ?? 0) + 1);
+  }
+  return [...votes].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+
+/** "1,500.50 keells" -> { amount: 1500.5, note: "keells" }; null when there is no amount. */
+function splitAmountNote(text: string): { amount: number; note: string } | null {
+  const m = text.match(/(\d[\d,]*(?:\.\d{1,2})?)/);
+  if (!m) return null;
+  const amount = Number(m[1].replace(/,/g, ""));
+  if (!isFinite(amount) || amount <= 0) return null;
+  const note = text
+    .replace(m[0], " ")
+    .replace(/\b(lkr|rs\.?|ils|nis|usd)\b/gi, " ")
+    .replace(/^[\s+\-]+/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return { amount, note };
+}
+
+const INCOME_HINT = /^\s*\+|\b(salary|income|received|refund|bonus|advance|ot|cashback)\b|පඩිය|ලැබුණා/i;
+
+/** Typed "1500 dry food" with nothing in progress: build the whole entry and show one card. */
+async function quickEntry(chatId: number, text: string) {
+  const parsed = splitAmountNote(text);
+  if (!parsed) return false;
+  const accounts = await loadAccounts();
+  if (!accounts.length) return false;
+  const type: "expense" | "income" = INCOME_HINT.test(text) ? "income" : "expense";
+  const [cats, recent] = await Promise.all([loadCategories(), loadRecent(type)]);
+  const lastWallet = recent.find((t) => accounts.some((a) => a.id === t.account_id))?.account_id;
+  const st: State = {
+    step: "confirm",
+    type,
+    quick: true,
+    amount: parsed.amount,
+    description: parsed.note,
+    accountId: lastWallet ?? (accounts.length === 1 ? accounts[0].id : undefined),
+    category: guessCategory(parsed.note, cats, type, recent),
+    recent: topCategories(recent, cats, type),
+  };
+  settle(st, accounts);
+  await saveSession(chatId, st);
+  const v = view(st, accounts, cats);
+  await show(chatId, v.text, v.rows);
+  return true;
+}
 
 async function startEntry(chatId: number, type: TxType, messageId?: number) {
   const accounts = await loadAccounts();
@@ -1297,6 +1430,13 @@ async function startEntry(chatId: number, type: TxType, messageId?: number) {
   }
   const cats = type === "transfer" ? [] : await loadCategories();
   const st: State = { step: "wallet", type };
+  if (type !== "transfer") {
+    const recent = await loadRecent(type);
+    st.recent = topCategories(recent, cats, type);
+    // Wallet you used last for this kind of entry goes first.
+    const last = recent.find((t) => accounts.some((a) => a.id === t.account_id))?.account_id;
+    if (last) accounts.sort((a, b) => (a.id === last ? -1 : b.id === last ? 1 : 0));
+  }
   settle(st, accounts);
   await saveSession(chatId, st);
   const v = view(st, accounts, cats);
@@ -1325,7 +1465,11 @@ async function onText(chatId: number, text: string) {
   // Otherwise the text is an answer to "type the amount" / "type a note".
   const st = await loadSession(chatId);
   if (!st || !["amount", "received", "note", "newcat_name", "pl_name", "lb_name", "lb_base"].includes(st.step)) {
-    await sendMenu(chatId, "යට තියෙන බොත්තමකින් පටන් ගන්න: Expense, Income, Menu.");
+    if (!t.startsWith("/") && (await quickEntry(chatId, t))) return;
+    await sendMenu(
+      chatId,
+      "යට බොත්තමකින් පටන් ගන්න (Expense, Income, Menu), නැත්නම් කෙලින්ම type කරන්න: <code>1500 dry food</code>",
+    );
     return;
   }
 
@@ -1376,8 +1520,12 @@ async function onText(chatId: number, text: string) {
       });
       return;
     }
-    if (st.step === "amount") st.amount = n;
-    else if (st.step === "lb_base") st.base = n;
+    if (st.step === "amount") {
+      st.amount = n;
+      // "1500 keells" answers the note question too.
+      const extra = splitAmountNote(t)?.note;
+      if (extra && st.description == null) st.description = extra.slice(0, 200);
+    } else if (st.step === "lb_base") st.base = n;
     else st.received = n;
   }
 
@@ -1506,6 +1654,20 @@ async function onCallback(chatId: number, messageId: number, data: string) {
     const acc = accounts.find((a) => a.id.startsWith(data.slice(2)) && a.currency === st.currency);
     if (!acc) return;
     st.accountId = acc.id;
+  } else if (data.startsWith("r:") && st.step === "category") {
+    const c = st.recent?.[Number(data.slice(2))];
+    if (!c) return;
+    st.category = c;
+  } else if (data === "ct" && st.step === "confirm" && st.quick && (st.type === "expense" || st.type === "income")) {
+    st.type = st.type === "expense" ? "income" : "expense";
+    const recent = await loadRecent(st.type);
+    st.recent = topCategories(recent, cats, st.type);
+    st.category = guessCategory(st.description ?? "", cats, st.type, recent);
+  } else if (data === "cw" && st.step === "confirm" && st.quick) {
+    delete st.accountId;
+  } else if (data === "cc" && st.step === "confirm" && st.quick) {
+    delete st.category;
+    st.step = "category";
   } else if (data === "lw:none" && st.step === "lb_wallet") {
     st.noWallet = true;
   } else if (data.startsWith("lw:") && st.step === "lb_wallet") {
