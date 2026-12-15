@@ -1,7 +1,7 @@
 import { toLocalISODate } from "@/lib/utils";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { motion } from "framer-motion";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useSmsImports } from "@/hooks/useSmsImports";
 import { ArrowDownLeft, ArrowUpRight, ArrowRightLeft, Plus, Search, Loader2, Download, Pencil, ChevronDown, ChevronUp, Inbox, ShoppingCart, Clock } from "lucide-react";
 
@@ -122,6 +122,16 @@ const TransactionsPage = () => {
       if (txCategory === "Food" && smartDefaults.category !== "Food") setTxCategory(smartDefaults.category);
     }
   };
+
+  // The floating "+" button sends people here with ?add=… to open the form straight away.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const addParam = searchParams.get("add");
+  useEffect(() => {
+    if (!addParam || isLoading) return;
+    handleDialogOpen(true);
+    setSearchParams((p) => { p.delete("add"); return p; }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addParam, isLoading]);
 
   const availableMonths = useMemo(() => {
     const months = new Set<string>();
