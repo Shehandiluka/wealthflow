@@ -516,9 +516,7 @@ const AnalyticsPage = () => {
           <MonthTimeline
             transactions={transactions}
             accounts={accounts}
-            onlyCurrency={isOverview ? null : activeCurrency}
-            currency={activeCurrency}
-            convertToBase={convertToBase}
+            defaultCurrency={activeCurrency}
           />
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

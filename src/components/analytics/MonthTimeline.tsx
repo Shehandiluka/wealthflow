@@ -18,6 +18,10 @@ import { ToggleSelect } from "@/components/ui/toggle-select";
  * transaction dated on or after the 1st is undone, using the same balance
  * rules the app uses when it saves a transaction (a transfer takes the amount
  * from one wallet and gives amount × rate − charge to the other).
+ *
+ * It always works in one currency at a time — amounts are never converted.
+ * A transfer between currencies shows up as the amount that actually left or
+ * arrived in this currency's wallets, with the other side noted underneath.
  */
 
 type Tx = {
@@ -40,10 +44,8 @@ type Wallet = { id: string; name: string; currency: string; balance: number };
 interface Props {
   transactions: Tx[];
   accounts: Wallet[];
-  /** null = every wallet, converted to `currency` (the overview tab). */
-  onlyCurrency: string | null;
-  currency: string;
-  convertToBase: (amount: number, from: Currency) => number;
+  /** Currency to open with (the page's currency tab, or the base currency). */
+  defaultCurrency: string;
 }
 
 const MONTH_FMT = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" });
@@ -67,23 +69,29 @@ type Entry = {
   balance: number; // running balance after this entry
 };
 
-export function MonthTimeline({ transactions, accounts, onlyCurrency, currency, convertToBase }: Props) {
+export function MonthTimeline({ transactions, accounts, defaultCurrency }: Props) {
   const [offset, setOffset] = useState(0); // 0 = this month, -1 = last month …
   const [walletId, setWalletId] = useState("all");
   const [showTransfers, setShowTransfers] = useState(true);
 
-  // Wallets this view covers (the currency tab, then the optional wallet chip).
+  const currencies = useMemo(() => {
+    const list = [...new Set(accounts.map((a) => a.currency))];
+    return list.sort((a, b) => (a === defaultCurrency ? -1 : b === defaultCurrency ? 1 : a.localeCompare(b)));
+  }, [accounts, defaultCurrency]);
+  const [currency, setCurrency] = useState(defaultCurrency);
+  // Follow the page's currency tab when it changes.
+  useEffect(() => { setCurrency(defaultCurrency); }, [defaultCurrency]);
+  const activeCurrency = currencies.includes(currency) ? currency : currencies[0] ?? defaultCurrency;
+
+  // Wallets this view covers (the currency, then the optional wallet chip).
   const tabWallets = useMemo(
-    () => accounts.filter((a) => !onlyCurrency || a.currency === onlyCurrency),
-    [accounts, onlyCurrency],
+    () => accounts.filter((a) => a.currency === activeCurrency),
+    [accounts, activeCurrency],
   );
-  useEffect(() => { setWalletId("all"); }, [onlyCurrency]);
+  useEffect(() => { setWalletId("all"); }, [activeCurrency]);
   const wallets = walletId === "all" ? tabWallets : tabWallets.filter((a) => a.id === walletId);
   const inScope = useMemo(() => new Map(wallets.map((w) => [w.id, w])), [wallets]);
   const walletName = useMemo(() => new Map(accounts.map((a) => [a.id, a.name])), [accounts]);
-
-  const toDisplay = (amount: number, walletCurrency: string) =>
-    onlyCurrency ? amount : convertToBase(amount, walletCurrency as Currency);
 
   /** Balance change this transaction made to the wallets in scope. */
   const effect = (t: Tx): number => {
@@ -91,13 +99,13 @@ export function MonthTimeline({ transactions, accounts, onlyCurrency, currency, 
     const from = inScope.get(t.account_id);
     if (from) {
       const sign = t.type === "income" ? 1 : -1;
-      d += toDisplay(Number(t.amount) * sign, from.currency);
+      d += Number(t.amount) * sign;
     }
     if (t.type === "transfer" && t.to_account_id) {
       const to = inScope.get(t.to_account_id);
       if (to) {
         const credit = Number(t.amount) * (Number(t.exchange_rate) || 1) - (Number(t.transfer_charge) || 0);
-        d += toDisplay(credit, to.currency);
+        d += credit;
       }
     }
     return d;
@@ -109,7 +117,7 @@ export function MonthTimeline({ transactions, accounts, onlyCurrency, currency, 
   const isCurrent = offset === 0;
 
   const data = useMemo(() => {
-    const now = wallets.reduce((s, w) => s + toDisplay(Number(w.balance), w.currency), 0);
+    const now = wallets.reduce((s, w) => s + Number(w.balance), 0);
     const relevant = transactions.filter(touches);
     // Undo everything dated from the 1st onwards to get the opening balance.
     const fromStart = relevant.filter((t) => t.date >= start);
@@ -131,7 +139,7 @@ export function MonthTimeline({ transactions, accounts, onlyCurrency, currency, 
     });
     return { opening, closing: running, income, expense, transfers, entries };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [transactions, wallets, start, end, onlyCurrency, convertToBase]);
+  }, [transactions, wallets, start, end]);
 
   // Daily balance for the chart (up to today in the current month).
   const chart = useMemo(() => {
@@ -164,11 +172,22 @@ export function MonthTimeline({ transactions, accounts, onlyCurrency, currency, 
     return groups;
   }, [data, showTransfers]);
 
-  const fmt = (n: number) => formatCurrency(n, currency as Currency);
+  const walletCurrency = useMemo(() => new Map(accounts.map((a) => [a.id, a.currency])), [accounts]);
+  /** "100 ILS @ 98.69" for a transfer whose other side is in another currency. */
+  const crossNote = (tx: Tx): string | null => {
+    const fromCur = walletCurrency.get(tx.account_id);
+    const toCur = tx.to_account_id ? walletCurrency.get(tx.to_account_id) : undefined;
+    if (!fromCur || !toCur || fromCur === toCur) return null;
+    const rate = Number(tx.exchange_rate) || 1;
+    const sent = `${Number(tx.amount).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${fromCur}`;
+    const got = `${(Number(tx.amount) * rate - (Number(tx.transfer_charge) || 0)).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${toCur}`;
+    return `${sent} → ${got} @ ${rate.toLocaleString("en-US", { maximumFractionDigits: 4 })}`;
+  };
+  const fmt = (n: number) => formatCurrency(n, activeCurrency as Currency);
   const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${fmt(Math.abs(n))}`;
   const transferCount = data.entries.filter((e) => e.tx.type === "transfer").length;
   const walletOptions = [
-    { value: "all", label: onlyCurrency ? `All ${onlyCurrency} wallets` : "All wallets" },
+    { value: "all", label: `All ${activeCurrency} wallets` },
     ...tabWallets.map((w) => ({ value: w.id, label: w.name })),
   ];
 
@@ -177,7 +196,7 @@ export function MonthTimeline({ transactions, accounts, onlyCurrency, currency, 
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
         <div>
           <h3 className="text-sm font-semibold text-muted-foreground tracking-normal">
-            Month timeline ({currency}{onlyCurrency ? "" : ", converted"})
+            Month timeline ({activeCurrency})
           </h3>
           <p className="text-[11px] text-muted-foreground mt-0.5">
             What you started the month with, every movement in order, and where it ended
@@ -205,9 +224,18 @@ export function MonthTimeline({ transactions, accounts, onlyCurrency, currency, 
         </div>
       </div>
 
-      {tabWallets.length > 1 && (
-        <ToggleSelect options={walletOptions} value={walletId} onValueChange={setWalletId} className="mb-4" />
-      )}
+      <div className="flex flex-col gap-2 mb-4">
+        {currencies.length > 1 && (
+          <ToggleSelect
+            options={currencies.map((c) => ({ value: c, label: c }))}
+            value={activeCurrency}
+            onValueChange={setCurrency}
+          />
+        )}
+        {tabWallets.length > 1 && (
+          <ToggleSelect options={walletOptions} value={walletId} onValueChange={setWalletId} />
+        )}
+      </div>
 
       {/* Summary */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
@@ -337,8 +365,11 @@ export function MonthTimeline({ transactions, accounts, onlyCurrency, currency, 
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm">{title}</p>
-                      <p className="truncate text-[11px] text-muted-foreground">
-                        {[tx.description, isTransfer ? "Transfer" : walletName.get(tx.account_id)].filter(Boolean).join(" · ")}
+                      <p className="text-[11px] text-muted-foreground break-words">
+                        {[
+                          tx.description,
+                          isTransfer ? crossNote(tx) ?? "Transfer" : walletName.get(tx.account_id),
+                        ].filter(Boolean).join(" · ")}
                       </p>
                     </div>
                     <div className="text-right shrink-0">
@@ -375,7 +406,8 @@ export function MonthTimeline({ transactions, accounts, onlyCurrency, currency, 
       <p className="text-[11px] text-muted-foreground mt-4">
         The start-of-month figure is worked out from today's wallet balances by undoing every transaction since the 1st.
         If a wallet balance was ever typed in by hand in Accounts, the older months can be off by that amount.
-        {!onlyCurrency && " Other currencies are converted at today's rate."}
+        Each currency is shown on its own; a transfer to or from another currency shows the amount that moved in
+        this currency.
       </p>
     </div>
   );
