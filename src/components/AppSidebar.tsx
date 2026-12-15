@@ -18,6 +18,9 @@ import {
   Sun,
   Moon,
   PiggyBank,
+  CalendarCheck,
+  Send,
+  Inbox,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -36,6 +39,9 @@ const navGroups = [
       { title: "Transactions", url: "/transactions", icon: ArrowRightLeft },
       { title: "Analytics", url: "/analytics", icon: BarChart3 },
       { title: "Budgets", url: "/budgets", icon: Target },
+      { title: "Payday plan", url: "/payday", icon: CalendarCheck },
+      { title: "Money sent home", url: "/remittances", icon: Send },
+      { title: "Family requests", url: "/requests", icon: Inbox },
     ],
   },
   {

@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { formatCurrency, Currency } from "@/lib/data";
 import {
-  useRecurringTransactions, useCreateRecurring, useToggleRecurring, useDeleteRecurring,
+  useRecurringTransactions, useCreateRecurring, useMarkBillPaid, useSkipBill, useToggleRecurring, useDeleteRecurring,
 } from "@/hooks/useRecurring";
 import { useAccounts } from "@/hooks/useAccounts";
 import { useToast } from "@/hooks/use-toast";
@@ -72,6 +72,11 @@ const RecurringPage = () => {
   const [txToAccountId, setTxToAccountId] = useState("");
   const [txFrequency, setTxFrequency] = useState("monthly");
   const [txNextDue, setTxNextDue] = useState(toLocalISODate(new Date()));
+  // Default to a reminder: bills are posted only when you say they're paid.
+  const [txRemindOnly, setTxRemindOnly] = useState(true);
+  const markPaid = useMarkBillPaid();
+  const skipBill = useSkipBill();
+  const today = toLocalISODate(new Date());
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -89,6 +94,7 @@ const RecurringPage = () => {
         description: txDescription || txCategory,
         frequency: txFrequency,
         next_due: txNextDue,
+        remind_only: txRemindOnly,
       });
       setAddOpen(false);
       setTxAmount("");
@@ -112,7 +118,7 @@ const RecurringPage = () => {
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <h1 className="text-2xl font-display font-semibold tracking-tight">Recurring</h1>
-          <p className="text-sm text-muted-foreground">Auto-logged subscriptions & salary</p>
+          <p className="text-sm text-muted-foreground">Bills to remind you about, and auto-logged entries</p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <Button size="sm" variant="outline" className="gap-1.5 h-10" onClick={handleProcessNow} disabled={processing}>
@@ -186,6 +192,17 @@ const RecurringPage = () => {
                 <Label>Next Due Date</Label>
                 <Input type="date" value={txNextDue} onChange={(e) => setTxNextDue(e.target.value)} className="bg-secondary" />
               </div>
+              <label className="flex items-start justify-between gap-3 rounded-lg bg-secondary/50 p-3 cursor-pointer">
+                <span>
+                  <span className="text-sm font-medium block">Remind me only</span>
+                  <span className="text-xs text-muted-foreground">
+                    {txRemindOnly
+                      ? "Nothing is added automatically — you get a reminder and tap “Paid” when it's paid."
+                      : "Added to your transactions automatically on the due date."}
+                  </span>
+                </span>
+                <Switch checked={txRemindOnly} onCheckedChange={setTxRemindOnly} />
+              </label>
               <Button type="submit" className="w-full" disabled={createRecurring.isPending}>
                 {createRecurring.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                 Add Recurring
@@ -200,7 +217,7 @@ const RecurringPage = () => {
         <div className="glass-card p-8 text-center text-muted-foreground">
           <RefreshCw className="h-10 w-10 mx-auto mb-3 opacity-50" />
           <p>No recurring transactions yet.</p>
-          <p className="text-xs mt-1">Add salary, subscriptions, or bills to auto-log them.</p>
+          <p className="text-xs mt-1">Add bills to get reminded, or salary and subscriptions to auto-log them.</p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -223,6 +240,9 @@ const RecurringPage = () => {
                       <p className="text-sm font-medium truncate">{item.description}</p>
                       {!item.is_active && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">Paused</span>
+                      )}
+                      {item.remind_only && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/15 text-primary">Reminder</span>
                       )}
                     </div>
                     <p className="text-xs text-muted-foreground mt-1 truncate">
@@ -247,9 +267,28 @@ const RecurringPage = () => {
                     <Switch
                       checked={item.is_active}
                       onCheckedChange={(checked) => toggleRecurring.mutate({ id: item.id, is_active: checked })}
+                      aria-label={item.is_active ? "Pause" : "Resume"}
                     />
                   </div>
                 </div>
+                {item.remind_only && item.is_active && item.next_due <= today && (
+                  <div className="flex gap-2 mt-3">
+                    <Button
+                      size="sm"
+                      className="flex-1"
+                      disabled={markPaid.isPending}
+                      onClick={() => markPaid.mutate({ item }, {
+                        onSuccess: () => toast({ title: "Marked paid", description: `${item.description} added to your transactions.` }),
+                        onError: (err) => toast({ title: "Error", description: errorMessage(err), variant: "destructive" }),
+                      })}
+                    >
+                      ✅ Paid
+                    </Button>
+                    <Button size="sm" variant="outline" className="flex-1" disabled={skipBill.isPending} onClick={() => skipBill.mutate(item)}>
+                      Skip this time
+                    </Button>
+                  </div>
+                )}
               </motion.div>
             </SwipeToDelete>
           ))}

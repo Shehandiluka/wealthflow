@@ -13,6 +13,7 @@ import { SyncIndicator } from "@/components/dashboard/SyncIndicator";
 import { PullToRefreshWrapper } from "@/components/PullToRefreshWrapper";
 import { QuickNoteDraft } from "@/components/dashboard/QuickNoteDraft";
 import { DraftReminderBanner } from "@/components/dashboard/DraftReminderBanner";
+import { FamilyRequestsBanner } from "@/components/dashboard/FamilyRequestsBanner";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { Sun, Moon } from "lucide-react";
@@ -44,6 +45,7 @@ const Dashboard = () => {
           </div>
         </div>
 
+        <FamilyRequestsBanner />
         <DraftReminderBanner />
 
         <QuickNoteDraft />

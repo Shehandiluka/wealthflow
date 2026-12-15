@@ -325,6 +325,117 @@ export type Database = {
         }
         Relationships: []
       }
+      expense_requests: {
+        Row: {
+          account_id: string | null
+          amount: number
+          approved_amount: number | null
+          created_at: string
+          currency: string
+          decided_at: string | null
+          description: string
+          id: string
+          member_id: string
+          needed_by: string | null
+          owner_id: string
+          owner_note: string
+          requester_id: string
+          status: string
+          transaction_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          account_id?: string | null
+          amount: number
+          approved_amount?: number | null
+          created_at?: string
+          currency?: string
+          decided_at?: string | null
+          description: string
+          id?: string
+          member_id: string
+          needed_by?: string | null
+          owner_id: string
+          owner_note?: string
+          requester_id?: string
+          status?: string
+          transaction_id?: string | null
+        }
+        Update: {
+          account_id?: string | null
+          amount?: number
+          approved_amount?: number | null
+          created_at?: string
+          currency?: string
+          decided_at?: string | null
+          description?: string
+          id?: string
+          member_id?: string
+          needed_by?: string | null
+          owner_id?: string
+          owner_note?: string
+          requester_id?: string
+          status?: string
+          transaction_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "expense_requests_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "expense_requests_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "family_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "expense_requests_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: false
+            referencedRelation: "transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      family_members: {
+        Row: {
+          created_at: string
+          default_category: string
+          display_name: string
+          id: string
+          member_email: string
+          member_user_id: string | null
+          owner_id: string
+          owner_name: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          default_category?: string
+          display_name: string
+          id?: string
+          member_email: string
+          member_user_id?: string | null
+          owner_id?: string
+          owner_name?: string
+        }
+        Update: {
+          created_at?: string
+          default_category?: string
+          display_name?: string
+          id?: string
+          member_email?: string
+          member_user_id?: string | null
+          owner_id?: string
+          owner_name?: string
+        }
+        Relationships: []
+      }
       investment_contributions: {
         Row: {
           account_id: string | null
@@ -720,6 +831,7 @@ export type Database = {
           id: string
           is_active: boolean
           next_due: string
+          remind_only: boolean
           to_account_id: string | null
           type: string
           updated_at: string
@@ -738,6 +850,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           next_due?: string
+          remind_only?: boolean
           to_account_id?: string | null
           type: string
           updated_at?: string
@@ -755,6 +868,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           next_due?: string
+          remind_only?: boolean
           to_account_id?: string | null
           type?: string
           updated_at?: string
@@ -778,6 +892,48 @@ export type Database = {
           {
             foreignKeyName: "recurring_transactions_to_account_id_fkey"
             columns: ["to_account_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      salary_plans: {
+        Row: {
+          created_at: string
+          id: string
+          last_run_at: string | null
+          name: string
+          source_account_id: string | null
+          steps: NonNullable<Json>
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          last_run_at?: string | null
+          name?: string
+          source_account_id?: string | null
+          steps?: NonNullable<Json>
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          last_run_at?: string | null
+          name?: string
+          source_account_id?: string | null
+          steps?: NonNullable<Json>
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "salary_plans_source_account_id_fkey"
+            columns: ["source_account_id"]
             isOneToOne: false
             referencedRelation: "accounts"
             referencedColumns: ["id"]
@@ -1226,6 +1382,10 @@ export type Database = {
     }
     Functions: {
       app_secret: { Args: { _name: string }; Returns: string }
+      claim_family_invites: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       update_account_balance: {
         Args: { _account_id: string; _amount: number }
         Returns: undefined

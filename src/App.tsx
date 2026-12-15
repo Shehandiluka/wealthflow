@@ -33,6 +33,10 @@ const Lending = lazy(() => import("./pages/Lending"));
 const Categories = lazy(() => import("./pages/Categories"));
 const SmsImports = lazy(() => import("./pages/SmsImports"));
 const SavingsGoals = lazy(() => import("./pages/SavingsGoals"));
+const Remittances = lazy(() => import("./pages/Remittances"));
+const PaydayPlan = lazy(() => import("./pages/PaydayPlan"));
+const Requests = lazy(() => import("./pages/Requests"));
+const Statement = lazy(() => import("./pages/Statement"));
 
 function RouteLoader() {
   return (
@@ -129,6 +133,10 @@ function AppRoutes() {
                   <Route path="/categories" element={<Categories />} />
                   <Route path="/sms-imports" element={<SmsImports />} />
                   <Route path="/settings" element={<Settings />} />
+                  <Route path="/remittances" element={<Remittances />} />
+                  <Route path="/payday" element={<PaydayPlan />} />
+                  <Route path="/requests" element={<Requests />} />
+                  <Route path="/statement/:month?" element={<Statement />} />
                   <Route path="*" element={<NotFound />} />
                 </Routes>
               </Suspense>

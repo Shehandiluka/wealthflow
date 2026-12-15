@@ -24,6 +24,9 @@ import {
   Moon,
   X,
   PiggyBank,
+  CalendarCheck,
+  Send,
+  Inbox,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -39,7 +42,12 @@ const mainItems = [
 const moreGroups = [
   {
     label: "Money",
-    items: [{ title: "Budgets", url: "/budgets", icon: Target }],
+    items: [
+      { title: "Budgets", url: "/budgets", icon: Target },
+      { title: "Payday plan", url: "/payday", icon: CalendarCheck },
+      { title: "Money sent home", url: "/remittances", icon: Send },
+      { title: "Family requests", url: "/requests", icon: Inbox },
+    ],
   },
   {
     label: "Growth & Goals",

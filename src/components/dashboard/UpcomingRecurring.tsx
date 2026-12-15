@@ -1,11 +1,15 @@
 import { CalendarClock, ArrowUpRight, ArrowDownLeft, ArrowLeftRight } from "lucide-react";
-import { useRecurringTransactions } from "@/hooks/useRecurring";
+import { useRecurringTransactions, useMarkBillPaid } from "@/hooks/useRecurring";
+import { useToast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/utils";
 import { formatCurrency, Currency } from "@/lib/data";
 import { Link } from "react-router-dom";
 import { format, differenceInDays, parseISO } from "date-fns";
 
 export function UpcomingRecurring() {
   const { data: recurring, isLoading } = useRecurringTransactions();
+  const markPaid = useMarkBillPaid();
+  const { toast } = useToast();
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -83,12 +87,31 @@ export function UpcomingRecurring() {
                   </p>
                 </div>
               </div>
-              <p className={`text-sm font-semibold font-mono shrink-0 ${
-                r.type === "income" ? "text-success" : "text-foreground"
-              }`}>
-                {r.type === "income" ? "+" : "-"}
-                {formatCurrency(r.amount, r.currency as Currency)}
-              </p>
+              <div className="flex items-center gap-2 shrink-0">
+                <p className={`text-sm font-semibold font-mono ${
+                  r.type === "income" ? "text-success" : "text-foreground"
+                }`}>
+                  {r.type === "income" ? "+" : "-"}
+                  {formatCurrency(r.amount, r.currency as Currency)}
+                </p>
+                {r.remind_only && differenceInDays(parseISO(r.next_due), today) <= 0 && (
+                  <button
+                    type="button"
+                    disabled={markPaid.isPending}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      markPaid.mutate({ item: r }, {
+                        onSuccess: () => toast({ title: "Marked paid", description: `${r.description} added to your transactions.` }),
+                        onError: (err) => toast({ title: "Error", description: errorMessage(err), variant: "destructive" }),
+                      });
+                    }}
+                    className="h-9 px-3 rounded-md bg-primary text-primary-foreground text-xs font-medium active:scale-95"
+                  >
+                    Paid
+                  </button>
+                )}
+              </div>
             </Link>
           ))}
         </div>

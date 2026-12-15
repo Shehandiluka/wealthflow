@@ -17,9 +17,13 @@ import { useAccounts } from "@/hooks/useAccounts";
 import { useBudgets } from "@/hooks/useBudgets";
 import { useConvertToBase } from "@/hooks/useExchangeRates";
 import { formatCurrency, Currency } from "@/lib/data";
-import { cn, toLocalISODate } from "@/lib/utils";
+import { cn, toLocalISODate, toLocalYearMonth } from "@/lib/utils";
 import { ToggleSelect } from "@/components/ui/toggle-select";
 import { CategoryTrends } from "@/components/analytics/CategoryTrends";
+import { NetWorthHistory } from "@/components/analytics/NetWorthHistory";
+import { FamilySpending } from "@/components/analytics/FamilySpending";
+import { Link } from "react-router-dom";
+import { FileText } from "lucide-react";
 import { flowKind, isSpending, isEarning } from "@/lib/flows";
 import { MonthTimeline } from "@/components/analytics/MonthTimeline";
 import {
@@ -284,13 +288,17 @@ const AnalyticsPage = () => {
 
   // Everything else that moved money in the range, shown separately.
   const movedRows = useMemo(() => {
-    const sums = { investment: 0, debt_repayment: 0, lent_out: 0, lent_back: 0, loan_received: 0 };
+    const sums = { investment: 0, debt_repayment: 0, lent_out: 0, lent_back: 0, loan_received: 0, adj_in: 0, adj_out: 0 };
     scoped.forEach((t) => {
       const k = flowKind(t);
       const a = amountOf(t);
       if (k === "investment") sums.investment += a;
       else if (k === "debt_repayment") sums.debt_repayment += a;
       else if (k === "loan_received") sums.loan_received += a;
+      else if (k === "adjustment") {
+        if (t.type === "expense") sums.adj_out += a;
+        else sums.adj_in += a;
+      }
       else if (k === "lending") {
         if (t.type === "expense") sums.lent_out += a;
         else sums.lent_back += a;
@@ -302,6 +310,8 @@ const AnalyticsPage = () => {
       { label: "Lend & Borrow — money out", value: sums.lent_out, sign: "-" },
       { label: "Lend & Borrow — money in", value: sums.lent_back, sign: "+" },
       { label: "Loans received", value: sums.loan_received, sign: "+" },
+      { label: "Balance corrections (down)", value: sums.adj_out, sign: "-" },
+      { label: "Balance corrections (up)", value: sums.adj_in, sign: "+" },
     ].filter((r) => r.value > 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scoped]);
@@ -556,6 +566,20 @@ const AnalyticsPage = () => {
               </div>
             </div>
           )}
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <NetWorthHistory />
+            <FamilySpending />
+          </div>
+
+          <Link to={`/statement/${toLocalYearMonth(new Date())}`} className="glass-card p-4 flex items-center gap-3 hover:bg-secondary/30 transition-colors">
+            <span className="h-10 w-10 rounded-xl bg-primary/10 grid place-items-center shrink-0"><FileText className="h-5 w-5 text-primary" /></span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-sm font-medium">Monthly statement</span>
+              <span className="block text-xs text-muted-foreground">Wallets, totals and every entry — print or save as PDF</span>
+            </span>
+            <ChevronRight className="h-4 w-4 text-muted-foreground" />
+          </Link>
 
           <CategoryTrends
             transactions={trendSource}

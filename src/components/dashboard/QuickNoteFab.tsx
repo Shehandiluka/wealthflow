@@ -68,6 +68,7 @@ export function QuickNoteFab() {
         onClick={() => setMenuOpen((o) => !o)}
         aria-label={menuOpen ? "Close quick actions" : "Quick actions: add transaction or quick note"}
         aria-expanded={menuOpen}
+        data-print-hide
         className="fixed right-4 z-50 h-14 w-14 rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 flex items-center justify-center active:scale-95 transition-transform bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:bottom-6"
       >
         <Plus className={`h-7 w-7 transition-transform duration-200 ${menuOpen ? "rotate-45" : ""}`} />

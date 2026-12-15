@@ -16,6 +16,7 @@ export type FlowKind =
   | "debt_repayment"
   | "lending"
   | "loan_received"
+  | "adjustment"
   | "transfer";
 
 export interface FlowTx {
@@ -27,10 +28,13 @@ export interface FlowTx {
 }
 
 const LENDING = "Lend & Borrow";
+/** Category used when a wallet's balance is corrected to what's really there. */
+export const BALANCE_ADJUSTMENT = "Balance adjustment";
 
 export function flowKind(t: FlowTx): FlowKind {
   const cat = (t.category || "").trim();
   if (t.type === "transfer") return "transfer";
+  if (cat === BALANCE_ADJUSTMENT) return "adjustment";
   if (t.type === "expense") {
     if (t.investment_id || cat === "Investment") return "investment";
     if (cat === LENDING) return "lending";
@@ -52,6 +56,7 @@ export const isSpending = (t: FlowTx) => flowKind(t) === "spending";
 export const isEarning = (t: FlowTx) => flowKind(t) === "income";
 
 export const FLOW_LABELS: Record<Exclude<FlowKind, "spending" | "income" | "transfer">, string> = {
+  adjustment: "Balance adjustments",
   investment: "Invested",
   debt_repayment: "Loan principal paid",
   lending: "Lend & Borrow",

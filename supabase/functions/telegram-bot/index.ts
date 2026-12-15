@@ -716,9 +716,11 @@ async function reportBalances(): Promise<string> {
  * Same rules as the app (src/lib/flows.ts): investments, loan principal, loans
  * received and Lend & Borrow move money but are not spending or income.
  */
-type Flow = "spending" | "income" | "investment" | "debt_repayment" | "lending" | "loan_received" | "transfer";
+type Flow = "spending" | "income" | "investment" | "debt_repayment" | "lending" | "loan_received" | "adjustment" | "transfer";
 function flowKind(t: Tx): Flow {
   const cat = String(t.category ?? "").trim();
+  if (t.type === "transfer") return "transfer";
+  if (cat === "Balance adjustment") return "adjustment";
   if (t.type === "expense") {
     if (t.investment_id || cat === "Investment") return "investment";
     if (cat === "Lend & Borrow") return "lending";
@@ -860,6 +862,197 @@ async function reportDrafts(): Promise<string> {
     "Confirm කරන්න WealthFlow → Draft Inbox එකට යන්න.";
 }
 
+// ---------- Voice entry ----------
+
+/** Gemini key: Edge Function secret GEMINI_API_KEY, or Vault secret wf_gemini_key. */
+async function geminiKey(): Promise<string | null> {
+  const env = Deno.env.get("GEMINI_API_KEY");
+  if (env) return env;
+  const { data } = await admin.rpc("app_secret", { _name: "wf_gemini_key" });
+  return data ? String(data) : null;
+}
+
+/**
+ * A voice note like "එක්දාස් පන්සීයක් dry food" → the same one-card entry as
+ * typing "1500 dry food". Gemini listens to the audio and returns the amount
+ * and a short note; nothing is saved until ✅ Save is tapped.
+ */
+async function onVoice(chatId: number, fileId: string, userMsgId?: number) {
+  const key = await geminiKey();
+  if (!key) {
+    await tg("sendMessage", {
+      chat_id: chatId, parse_mode: "HTML",
+      text: "🎤 Voice entry වැඩ කරන්න Gemini API key එකක් සෙට් කරන්න ඕන. දැනට amount එක type කරන්න — උදා: <code>1500 dry food</code>",
+    });
+    return;
+  }
+  await tg("sendChatAction", { chat_id: chatId, action: "typing" });
+  const file = await tg("getFile", { file_id: fileId });
+  if (!file?.file_path) throw new Error("voice download failed");
+  const audio = await fetch(`https://api.telegram.org/file/bot${BOT_TOKEN}/${file.file_path}`);
+  if (!audio.ok) throw new Error(`voice download ${audio.status}`);
+  const bytes = new Uint8Array(await audio.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  const b64 = btoa(bin);
+
+  const prompt =
+    "This is a voice note (Sinhala, English or mixed) recording one money entry in a personal finance app. " +
+    "Return ONLY JSON: {\"type\":\"expense\"|\"income\",\"amount\":number|null,\"note\":string,\"heard\":string}. " +
+    "amount = the number spoken (Sinhala number words like එක්දාස් පන්සීය = 1500, දෙදාහ = 2000, දහදාහ = 10000). " +
+    "note = what it was for, short, in the words used (e.g. \"dry food\", \"bus\", \"කරන්ට් බිල\"). " +
+    "type = income only for salary/received/pay/පඩිය/ලැබුණා, otherwise expense. heard = the transcript.";
+  const resp = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: "audio/ogg", data: b64 } }] }],
+        generationConfig: { responseMimeType: "application/json", temperature: 0 },
+      }),
+    },
+  );
+  if (!resp.ok) {
+    console.error("gemini", resp.status, await resp.text());
+    await tg("sendMessage", { chat_id: chatId, text: "🎤 Voice එක තේරුම් ගන්න බැරි උනා. ආයෙ කියන්න, නැත්නම් type කරන්න." });
+    return;
+  }
+  const out = await resp.json();
+  let parsed: { type?: string; amount?: number | null; note?: string; heard?: string } = {};
+  try { parsed = JSON.parse(out?.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}"); } catch { /* fall through */ }
+  const amount = Number(parsed.amount);
+  if (!(amount > 0)) {
+    await tg("sendMessage", {
+      chat_id: chatId, parse_mode: "HTML",
+      text: `🎤 ගාණ අල්ලගන්න බැරි උනා.${parsed.heard ? `\nඇහුණේ: <i>${esc(parsed.heard)}</i>` : ""}\nආයෙ කියන්න, නැත්නම් type කරන්න.`,
+    });
+    return;
+  }
+  const note = String(parsed.note ?? "").replace(/[\d+]/g, "").trim() || "voice";
+  const ok = await quickEntry(chatId, `${parsed.type === "income" ? "+" : ""}${amount} ${note}`, userMsgId);
+  if (!ok) await tg("sendMessage", { chat_id: chatId, text: "🎤 Entry එක හදන්න බැරි උනා — type කරලා බලන්න." });
+}
+
+// ---------- Bills (remind-only recurring) and family requests ----------
+
+/** Insert a plain income/expense row and move the wallet balance; undo the row if the balance update fails. */
+async function postSimpleTx(row: Tx): Promise<string> {
+  const { data, error } = await admin.from("transactions").insert({ ...row, user_id: USER_ID }).select("id").single();
+  if (error || !data) throw error ?? new Error("insert failed");
+  try {
+    await updateBalance(String(row.account_id), Number(row.amount) * (row.type === "income" ? 1 : -1));
+  } catch (e) {
+    await admin.from("transactions").delete().eq("id", data.id);
+    throw e;
+  }
+  return String(data.id);
+}
+
+function advanceDue(iso: string, frequency: string): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  if (frequency === "daily") d.setUTCDate(d.getUTCDate() + 1);
+  else if (frequency === "weekly") d.setUTCDate(d.getUTCDate() + 7);
+  else if (frequency === "yearly") d.setUTCFullYear(d.getUTCFullYear() + 1);
+  else d.setUTCMonth(d.getUTCMonth() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+async function dueBills(today: string): Promise<Tx[]> {
+  const { data } = await admin
+    .from("recurring_transactions")
+    .select("*")
+    .eq("user_id", USER_ID)
+    .eq("is_active", true)
+    .eq("remind_only", true)
+    .lte("next_due", addDays(today, 3))
+    .order("next_due");
+  return (data ?? []) as Tx[];
+}
+
+/** ✅ Paid / ⏭ Skip on a bill reminder. */
+async function onBill(chatId: number, messageId: number, action: string, id: string) {
+  const { data: bill } = await admin.from("recurring_transactions").select("*").eq("id", id).eq("user_id", USER_ID).maybeSingle();
+  if (!bill) {
+    await show(chatId, "ඒ බිල හම්බවුණේ නැහැ.", [[{ text: "☰ Menu", callback_data: "m" }]], messageId);
+    return;
+  }
+  const today = await todayForUser();
+  if (action === "p") {
+    await postSimpleTx({
+      account_id: bill.account_id, type: bill.type, amount: bill.amount, currency: bill.currency,
+      category: bill.category, description: bill.description, date: today, debt_id: bill.debt_id ?? null,
+    });
+  }
+  const next = advanceDue(String(bill.next_due), String(bill.frequency));
+  await admin.from("recurring_transactions").update({ next_due: next }).eq("id", id);
+  await show(
+    chatId,
+    action === "p"
+      ? `✅ <b>${esc(bill.description)}</b> ගෙව්වා — ${money(Number(bill.amount), bill.currency)} save උනා.\nඊළඟ වතාව: ${shortDate(next)}`
+      : `⏭ <b>${esc(bill.description)}</b> මේ පාර skip කළා.\nඊළඟ වතාව: ${shortDate(next)}`,
+    [[{ text: "☰ Menu", callback_data: "m" }]],
+    messageId,
+  );
+}
+
+async function requestMessage(id: string): Promise<{ text: string; rows: Button[][] } | null> {
+  const { data: r } = await admin.from("expense_requests").select("*").eq("id", id).eq("owner_id", USER_ID).maybeSingle();
+  if (!r) return null;
+  const { data: m } = await admin.from("family_members").select("display_name, default_category").eq("id", r.member_id).maybeSingle();
+  const who = esc(m?.display_name ?? "Family");
+  const head = `🙋 <b>${who}</b> සල්ලි ඉල්ලනවා\n\n${esc(r.description)}\n<b>${money(Number(r.amount), r.currency)}</b>` +
+    (r.needed_by ? `\nඕන දිනය: ${shortDate(r.needed_by)}` : "");
+  if (r.status !== "pending") {
+    return { text: `${head}\n\n${r.status === "approved" ? "✅ Approve කරලා ඉවරයි" : r.status === "rejected" ? "❌ Decline කළා" : "Cancel කරලා"}`, rows: [[{ text: "☰ Menu", callback_data: "m" }]] };
+  }
+  const accounts = await loadAccounts();
+  const rows: Button[][] = [];
+  accounts.forEach((a, i) => {
+    if (a.currency === r.currency) rows.push([{ text: `✅ ${a.name} එකෙන් දෙන්න`, callback_data: `rq:a:${r.id}:${i}`, style: "success" } as Button]);
+  });
+  rows.push([{ text: "❌ Decline", callback_data: `rq:r:${r.id}`, style: "danger" } as Button]);
+  const note = rows.length === 1 ? `\n\n<i>${r.currency} wallet එකක් නැහැ — app එකෙන් approve කරන්න.</i>` : "";
+  return { text: head + note + (m?.default_category ? `\nCategory: ${esc(m.default_category)}` : ""), rows };
+}
+
+async function onRequest(chatId: number, messageId: number, data: string) {
+  const [, action, id, idx] = data.split(":");
+  const { data: r } = await admin.from("expense_requests").select("*").eq("id", id).eq("owner_id", USER_ID).maybeSingle();
+  if (!r || r.status !== "pending") {
+    const v = r ? await requestMessage(id) : null;
+    await show(chatId, v?.text ?? "ඒ request එක හම්බවුණේ නැහැ.", v?.rows ?? [[{ text: "☰ Menu", callback_data: "m" }]], messageId);
+    return;
+  }
+  const now = new Date().toISOString();
+  if (action === "r") {
+    await admin.from("expense_requests").update({ status: "rejected", decided_at: now }).eq("id", id).eq("status", "pending");
+  } else {
+    const account = (await loadAccounts())[Number(idx)];
+    if (!account || account.currency !== r.currency) throw new Error("wallet mismatch");
+    // Claim first so the app and the bot can't both approve it.
+    const { data: claimed } = await admin.from("expense_requests")
+      .update({ status: "approved", decided_at: now, account_id: account.id, approved_amount: r.amount })
+      .eq("id", id).eq("status", "pending").select("id");
+    if (claimed?.length) {
+      const { data: m } = await admin.from("family_members").select("display_name, default_category").eq("id", r.member_id).maybeSingle();
+      try {
+        const txId = await postSimpleTx({
+          account_id: account.id, type: "expense", amount: r.amount, currency: r.currency,
+          category: m?.default_category || "Family", description: `${m?.display_name ?? "Family"}: ${r.description}`,
+          date: await todayForUser(),
+        });
+        await admin.from("expense_requests").update({ transaction_id: txId }).eq("id", id);
+      } catch (e) {
+        await admin.from("expense_requests").update({ status: "pending", decided_at: null, account_id: null, approved_amount: null }).eq("id", id);
+        throw e;
+      }
+    }
+  }
+  const v = await requestMessage(id);
+  await show(chatId, v?.text ?? "හරි.", v?.rows ?? [[{ text: "☰ Menu", callback_data: "m" }]], messageId);
+}
+
 // ---------- Scheduled messages: weekly summary, monthly report, reminders ----------
 
 const addDays = (iso: string, n: number) => {
@@ -918,9 +1111,24 @@ async function monthlyMessage(today: string): Promise<string> {
   return parts.join("\n\n");
 }
 
-/** Debts due in 3 days / tomorrow / today, and Pay Later tabs with a due date coming up. Null when nothing is due. */
-async function dailyReminders(today: string): Promise<string | null> {
+/** Bills, debts and Pay Later tabs that are due. Null when nothing is due. */
+async function dailyReminders(today: string): Promise<{ text: string; rows: Button[][] } | null> {
   const lines: string[] = [];
+  const rows: Button[][] = [];
+  // Remind-only bills: a heads-up 3 days before, then every day from the due date until paid or skipped.
+  for (const b of await dueBills(today)) {
+    const until = Math.round((Date.parse(`${b.next_due}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
+    if (until > 0 && until !== 3) continue;
+    const when = until < 0 ? `දවස් ${-until}ක් පරක්කුයි` : until === 0 ? "අද" : "දවස් 3කින්";
+    lines.push(`🧾 ${esc(b.description)} — ${money(Number(b.amount), b.currency)} · ${when}`);
+    if (until <= 0) {
+      const label = String(b.description).slice(0, 18);
+      rows.push([
+        { text: `✅ ${label} ගෙව්වා`, callback_data: `bill:p:${b.id}`, style: "success" } as Button,
+        { text: "⏭ Skip", callback_data: `bill:s:${b.id}` },
+      ]);
+    }
+  }
   const { data: debts } = await admin
     .from("debts")
     .select("name, remaining_amount, emi_amount, due_date, currency, is_hidden, interest_kind, interest_value")
@@ -951,25 +1159,31 @@ async function dailyReminders(today: string): Promise<string | null> {
       lines.push(`🛒 ${esc(t.person_or_store)} — ${money(left, t.currency)} · ${when}`);
     }
   }
-  return lines.length ? `⏰ <b>මතක් කිරීම</b>\n\n${lines.join("\n")}` : null;
+  return lines.length ? { text: `⏰ <b>මතක් කිරීම</b>\n\n${lines.join("\n")}`, rows } : null;
 }
 
 /** Runs one scheduled job and sends the result to the owner's chat. */
-async function runJob(job: string): Promise<string> {
+async function runJob(job: string, payload: Record<string, unknown> = {}): Promise<string> {
   const chatId = Number(ALLOWED_CHATS[0]);
   if (!chatId) return "no chat";
   const today = await todayForUser();
   let text: string | null = null;
+  let rows: Button[][] = [];
   if (job === "weekly") text = await weeklyMessage(today);
   else if (job === "monthly") text = await monthlyMessage(today);
-  else if (job === "daily") text = await dailyReminders(today);
-  else return "unknown job";
+  else if (job === "daily") {
+    const d = await dailyReminders(today);
+    if (d) { text = d.text; rows = d.rows; }
+  } else if (job === "request") {
+    const v = await requestMessage(String(payload.id ?? ""));
+    if (v) { text = v.text; rows = v.rows; }
+  } else return "unknown job";
   if (!text) return "nothing to send";
   await tg("sendMessage", {
     chat_id: chatId,
     text,
     parse_mode: "HTML",
-    reply_markup: { inline_keyboard: [[{ text: "☰ Menu", callback_data: "m" }]] },
+    reply_markup: { inline_keyboard: [...rows, [{ text: "☰ Menu", callback_data: "m" }]] },
   });
   return "sent";
 }
@@ -1799,6 +2013,15 @@ async function onCallback(chatId: number, messageId: number, data: string) {
     await startEntry(chatId, data === "go:e" ? "expense" : "income", messageId);
     return;
   }
+  if (data.startsWith("bill:")) {
+    const [, action, id] = data.split(":");
+    await onBill(chatId, messageId, action, id);
+    return;
+  }
+  if (data.startsWith("rq:")) {
+    await onRequest(chatId, messageId, data);
+    return;
+  }
   // Menu screens and undo do not belong to an entry in progress.
   if (
     data === "m" || data.startsWith("m:") || data.startsWith("u:") ||
@@ -2034,6 +2257,11 @@ async function handle(update: any) {
     return;
   }
 
+  if (msg?.voice?.file_id) {
+    await onVoice(chatId, String(msg.voice.file_id), msg.message_id);
+    return;
+  }
+
   if (msg && typeof msg.text === "string") {
     if (msg.text.trim().toLowerCase().startsWith("/id")) {
       await tg("sendMessage", {
@@ -2054,9 +2282,10 @@ Deno.serve(async (req) => {
     const { data: cronSecret } = await admin.rpc("app_secret", { _name: "wf_cron_secret" });
     if (!cronSecret || !safeEqual(cronHeader, String(cronSecret))) return new Response("unauthorized", { status: 401 });
     let job = "";
-    try { job = String((await req.json())?.job ?? ""); } catch { /* empty body */ }
+    let payload: Record<string, unknown> = {};
+    try { payload = (await req.json()) ?? {}; job = String(payload.job ?? ""); } catch { /* empty body */ }
     try {
-      return new Response(JSON.stringify({ job, result: await runJob(job) }), { headers: { "Content-Type": "application/json" } });
+      return new Response(JSON.stringify({ job, result: await runJob(job, payload) }), { headers: { "Content-Type": "application/json" } });
     } catch (e) {
       console.error("telegram-bot job error", job, e);
       return new Response(JSON.stringify({ job, error: String(e) }), { status: 500 });

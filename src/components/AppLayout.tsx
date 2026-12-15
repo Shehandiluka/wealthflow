@@ -5,6 +5,10 @@ import { QuickNoteFab } from "@/components/dashboard/QuickNoteFab";
 import { OnboardingGuide } from "@/components/OnboardingGuide";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
+import { useEffect } from "react";
+import { claimFamilyInvites, useFamily } from "@/hooks/useFamily";
+import { useAccounts } from "@/hooks/useAccounts";
+import { Navigate, useLocation } from "react-router-dom";
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -27,12 +31,29 @@ export function AppLayout({ children }: AppLayoutProps) {
     enabled: !!user,
   });
 
+  // Someone invited to a family links their account the first time they sign in.
+  useEffect(() => {
+    if (!user) return;
+    const key = `wf-claimed-${user.id}`;
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "1");
+    claimFamilyInvites().then((n) => { if (n > 0) qc.invalidateQueries({ queryKey: ["family"] }); }).catch(() => {});
+  }, [user, qc]);
+
+  // A family member with no wallets of their own lands on the request screen, not an empty dashboard.
+  const { data: family } = useFamily();
+  const { data: accounts, isLoading: loadingAccounts } = useAccounts();
+  const { pathname } = useLocation();
+  const memberOnly = !!family?.memberships.length && !loadingAccounts && (accounts?.length ?? 0) === 0;
+
   const dismissOnboarding = async () => {
     if (!user) return;
     // Optimistically hide it immediately, then persist
     qc.setQueryData(["has-seen-onboarding", user.id], true);
     await supabase.from("profiles").update({ has_seen_onboarding: true }).eq("user_id", user.id);
   };
+
+  if (memberOnly && pathname === "/") return <Navigate to="/requests" replace />;
 
   return (
     <div className="flex min-h-screen w-full bg-background">
@@ -42,7 +63,7 @@ export function AppLayout({ children }: AppLayoutProps) {
       </main>
       <MobileBottomNav />
       <QuickNoteFab />
-      {hasSeenOnboarding === false && <OnboardingGuide onComplete={dismissOnboarding} />}
+      {hasSeenOnboarding === false && !family?.memberships.length && <OnboardingGuide onComplete={dismissOnboarding} />}
     </div>
   );
 }

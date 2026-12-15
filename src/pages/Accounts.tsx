@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { ToggleSelect } from "@/components/ui/toggle-select";
 import { useAccounts, useCreateAccount, useUpdateAccount } from "@/hooks/useAccounts";
 import { useCreateTransaction } from "@/hooks/useTransactions";
+import { BalanceAdjust } from "@/components/accounts/BalanceAdjust";
 import { useToast } from "@/hooks/use-toast";
 import {
   ResponsiveDialog, ResponsiveDialogContent, ResponsiveDialogHeader, ResponsiveDialogTitle, ResponsiveDialogTrigger,
@@ -302,6 +303,14 @@ const AccountsPage = () => {
               </Button>
             </form>
           )}
+          {editAccount && (() => {
+            const acc = accounts.find((a) => a.id === editAccount.id);
+            return acc ? (
+              <div className="mt-5">
+                <BalanceAdjust accountId={acc.id} balance={Number(acc.balance)} currency={acc.currency} onDone={() => setEditAccount(null)} />
+              </div>
+            ) : null;
+          })()}
         </ResponsiveDialogContent>
       </ResponsiveDialog>
     </div>

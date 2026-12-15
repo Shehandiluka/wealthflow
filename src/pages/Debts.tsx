@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { cn, toLocalISODate, errorMessage } from "@/lib/utils";
 import { SwipeToDelete } from "@/components/SwipeToDelete";
+import { PayoffPlanner } from "@/components/debts/PayoffPlanner";
 import { RecordPaymentDialog } from "@/components/debts/RecordPaymentDialog";
 import {
   ResponsiveDialog, ResponsiveDialogContent, ResponsiveDialogHeader, ResponsiveDialogTitle, ResponsiveDialogTrigger,
@@ -297,6 +298,8 @@ const DebtsPage = () => {
           </motion.div>
         ))}
       </div>
+
+      <PayoffPlanner debts={debts} />
 
       {debts.length === 0 ? (
         <div className="glass-card p-8 text-center text-muted-foreground"><p>No debts tracked. Add a loan to get started.</p></div>

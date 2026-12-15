@@ -183,3 +183,32 @@
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 }
+
+/* Printing (monthly statement → "Save as PDF"): plain black on white, no app chrome. */
+@media print {
+  :root,
+  .dark {
+    --background: 0 0% 100%;
+    --foreground: 0 0% 5%;
+    --card: 0 0% 100%;
+    --muted-foreground: 0 0% 35%;
+    --border: 0 0% 85%;
+    --success: 145 63% 30%;
+    --destructive: 0 70% 40%;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  aside,
+  nav,
+  [data-print-hide] {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+  }
+  @page {
+    margin: 14mm;
+  }
+}

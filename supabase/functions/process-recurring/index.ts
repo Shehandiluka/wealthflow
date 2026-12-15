@@ -8,11 +8,13 @@ Deno.serve(async (req) => {
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
     const today = new Date().toISOString().split("T")[0];
 
-    // Get all active recurring transactions due today or earlier
+    // Get all active recurring transactions due today or earlier.
+    // "Remind only" bills are never posted automatically — the owner marks them paid.
     const { data: dueItems, error: fetchError } = await supabase
       .from("recurring_transactions")
       .select("*")
       .eq("is_active", true)
+      .eq("remind_only", false)
       .lte("next_due", today);
 
     if (fetchError) throw fetchError;
