@@ -19,6 +19,7 @@ import { useConvertToBase } from "@/hooks/useExchangeRates";
 import { formatCurrency, Currency } from "@/lib/data";
 import { cn, toLocalISODate } from "@/lib/utils";
 import { ToggleSelect } from "@/components/ui/toggle-select";
+import { CategoryTrends } from "@/components/analytics/CategoryTrends";
 import {
   ResponsiveDialog, ResponsiveDialogContent, ResponsiveDialogHeader, ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog";
@@ -248,6 +249,11 @@ const AnalyticsPage = () => {
 
   const inRange = (date: string, s: string | null, e: string | null) =>
     (!s || date >= s) && (!e || date <= e);
+
+  const currencyScoped = useMemo(
+    () => transactions.filter((t) => isOverview || t.currency === activeCurrency),
+    [transactions, isOverview, activeCurrency]
+  );
 
   const scoped = useMemo(
     () =>
@@ -496,6 +502,14 @@ const AnalyticsPage = () => {
               sub={topExpenseCategory ? formatCurrency(topExpenseCategory.value, activeCurrency as Currency) : undefined}
             />
           </div>
+
+          {/* Month-by-month comparison down to subcategories (always the last 6 months) */}
+          <CategoryTrends
+            transactions={currencyScoped}
+            amountOf={amountOf}
+            currency={activeCurrency}
+            onShowTransactions={(title, rows) => setSubDetail({ title, rows })}
+          />
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Income vs Expense trend */}
