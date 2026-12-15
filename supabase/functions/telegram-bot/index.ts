@@ -72,8 +72,10 @@ type State = {
   lbOwed?: number; // what is outstanding in the direction this repayment settles
   base?: number; // the amount in the person's currency, when the wallet's differs
   // Quick entry ("1500 dry food") and shortcuts
-  quick?: boolean; // started from typed text; confirm card offers change buttons
+  quick?: boolean; // short flow: wallet preset, note optional, card offers change buttons
   recent?: string[]; // most-used categories, shown first on the category screen
+  hints?: number[]; // recent amounts for the chosen category, offered as buttons
+  wantNote?: boolean; // "📝 Note" tapped on the card
 };
 
 type LbAction = "lent" | "borrowed" | "repaid_to_me" | "repaid_by_me";
@@ -313,7 +315,8 @@ function settle(st: State, accounts: Account[]) {
     if (from && to && from.currency !== to.currency) { st.step = "received"; return; }
   }
 
-  if (st.description == null) { st.step = "note"; return; }
+  // In the short flow the note is optional: it is added from the card instead.
+  if (st.wantNote || (st.description == null && !st.quick)) { st.step = "note"; return; }
   st.step = "confirm";
 }
 
@@ -386,7 +389,8 @@ function view(st: State, accounts: Account[], cats: Category[]): { text: string;
     }
     if (!parents.some((c) => c.name === other)) rows.push([{ text: other, callback_data: `f:${other}` }]);
     rows.push([{ text: "➕ New category", callback_data: "nc" }]);
-    return { text: `${head}\n\nCategory එක තෝරන්න:`, rows: [...rows, [cancel]] };
+    const walletRow: Button[] = st.quick && from ? [{ text: `👛 ${from.name} ⇄`, callback_data: "cw" }] : [];
+    return { text: `${head}\n\nCategory එක තෝරන්න:`, rows: [...rows, [...walletRow, cancel]] };
   }
 
   if (st.step === "newcat_where") {
@@ -476,6 +480,8 @@ function view(st: State, accounts: Account[], cats: Category[]): { text: string;
       ? [[{ text: `සම්පූර්ණ ඉතිරිය: ${money(st.remaining!, cur)}`, callback_data: "pf" }]]
       : st.type === "lb_tx" && (st.lbOwed ?? 0) > 0 && cur === st.lbCurrency
       ? [[{ text: `සම්පූර්ණ ඉතිරිය: ${money(st.lbOwed!, cur)}`, callback_data: "lf" }]]
+      : st.hints?.length
+      ? [st.hints.map((h, i) => ({ text: money(h), callback_data: `am:${i}` }))]
       : [];
     return {
       text: `${head}\n\n✏️ මුදල type කරලා එවන්න (${cur}). Note එකත් එකට දාන්න පුළුවන්: <code>1500 keells</code>`,
@@ -495,20 +501,23 @@ function view(st: State, accounts: Account[], cats: Category[]): { text: string;
   if (st.step === "note") {
     return {
       text: `${head}\n\n📝 Note එකක් type කරලා එවන්න, නැත්නම් Skip එබුවා.`,
-      rows: [[{ text: "⏭ Skip", callback_data: "n" }], [cancel]],
+      rows: [[{ text: st.wantNote ? "↩️ Back" : "⏭ Skip", callback_data: "n" }], [cancel]],
     };
   }
 
-  const change: Button[] = st.quick && (st.type === "expense" || st.type === "income")
+  const change: Button[][] = st.quick && (st.type === "expense" || st.type === "income")
     ? [
-      { text: st.type === "expense" ? "⇄ Income" : "⇄ Expense", callback_data: "ct" },
-      { text: "👛 Wallet", callback_data: "cw" },
-      { text: "🏷 Category", callback_data: "cc" },
+      [
+        { text: "👛 Wallet", callback_data: "cw" },
+        { text: "🏷 Category", callback_data: "cc" },
+        { text: st.description ? "📝 Edit note" : "📝 Note", callback_data: "cn" },
+      ],
+      [{ text: st.type === "expense" ? "⇄ Income එකක්" : "⇄ Expense එකක්", callback_data: "ct" }, cancel],
     ]
-    : [];
+    : [[cancel]];
   return {
     text: `${head}\n\nSave කරන්නද?`,
-    rows: [[{ text: "✅ Save", callback_data: "ok" }], ...(change.length ? [change] : []), [cancel]],
+    rows: [[{ text: "✅ Save", callback_data: "ok" }], ...change],
   };
 }
 
@@ -1307,18 +1316,37 @@ const WELCOME =
 
 // ---------- quick entry helpers ----------
 
-type RecentTx = { account_id: string; category: string; description: string | null };
+type RecentTx = { account_id: string; category: string; description: string | null; amount?: number };
 
 async function loadRecent(type: "expense" | "income"): Promise<RecentTx[]> {
   const { data, error } = await admin
     .from("transactions")
-    .select("account_id, category, description, created_at")
+    .select("account_id, category, description, amount, created_at")
     .eq("user_id", USER_ID)
     .eq("type", type)
     .order("created_at", { ascending: false })
     .limit(200);
   if (error) throw error;
   return (data ?? []) as RecentTx[];
+}
+
+/** Up to 3 amounts recently used with this category, newest first. */
+function amountHints(recent: (RecentTx & { amount?: number })[], category?: string): number[] {
+  if (!category) return [];
+  const out: number[] = [];
+  for (const t of recent) {
+    if (t.category !== category || t.amount == null) continue;
+    const a = Number(t.amount);
+    if (a > 0 && !out.includes(a)) out.push(a);
+    if (out.length === 3) break;
+  }
+  return out;
+}
+
+/** Fill the amount buttons when the next question is the amount. */
+async function refreshHints(st: State) {
+  if (st.step !== "amount" || (st.type !== "expense" && st.type !== "income")) return;
+  st.hints = amountHints(await loadRecent(st.type), st.category);
 }
 
 /** The most-used categories among recent entries (up to 4), for the ⭐ row. */
@@ -1433,9 +1461,14 @@ async function startEntry(chatId: number, type: TxType, messageId?: number) {
   if (type !== "transfer") {
     const recent = await loadRecent(type);
     st.recent = topCategories(recent, cats, type);
-    // Wallet you used last for this kind of entry goes first.
+    // Short flow: start with the wallet used last for this kind of entry
+    // (changeable from the category screen and the card); the note is optional.
+    st.quick = true;
     const last = recent.find((t) => accounts.some((a) => a.id === t.account_id))?.account_id;
-    if (last) accounts.sort((a, b) => (a.id === last ? -1 : b.id === last ? 1 : 0));
+    if (last) {
+      st.accountId = last;
+      accounts.sort((a, b) => (a.id === last ? -1 : b.id === last ? 1 : 0));
+    }
   }
   settle(st, accounts);
   await saveSession(chatId, st);
@@ -1477,6 +1510,7 @@ async function onText(chatId: number, text: string) {
 
   if (st.step === "note") {
     st.description = t.slice(0, 200);
+    delete st.wantNote;
   } else if (st.step === "pl_name") {
     if (t.startsWith("/")) return;
     st.plName = t.replace(/\s+/g, " ").slice(0, 60);
@@ -1531,6 +1565,7 @@ async function onText(chatId: number, text: string) {
 
   const accounts = await loadAccounts();
   settle(st, accounts);
+  await refreshHints(st);
   await saveSession(chatId, st);
   const v = view(st, accounts, cats);
   await show(chatId, v.text, v.rows);
@@ -1663,7 +1698,7 @@ async function onCallback(chatId: number, messageId: number, data: string) {
     const recent = await loadRecent(st.type);
     st.recent = topCategories(recent, cats, st.type);
     st.category = guessCategory(st.description ?? "", cats, st.type, recent);
-  } else if (data === "cw" && st.step === "confirm" && st.quick) {
+  } else if (data === "cw" && (st.step === "confirm" || st.step === "category") && st.quick) {
     delete st.accountId;
   } else if (data === "cc" && st.step === "confirm" && st.quick) {
     delete st.category;
@@ -1682,12 +1717,20 @@ async function onCallback(chatId: number, messageId: number, data: string) {
   } else if (data === "lf" && st.step === "amount" && st.type === "lb_tx" && (st.lbOwed ?? 0) > 0) {
     st.amount = st.lbOwed;
   } else if (data === "n" && st.step === "note") {
-    st.description = "";
+    if (st.wantNote) delete st.wantNote; // back to the card, note unchanged
+    else st.description = "";
+  } else if (data === "cn" && st.step === "confirm" && st.quick) {
+    st.wantNote = true;
+  } else if (data.startsWith("am:") && st.step === "amount") {
+    const h = st.hints?.[Number(data.slice(3))];
+    if (h == null) return;
+    st.amount = h;
   } else {
     return; // a button from an earlier step — ignore it
   }
 
   settle(st, accounts);
+  await refreshHints(st);
   await saveSession(chatId, st);
   const v = view(st, accounts, cats);
   await show(chatId, v.text, v.rows, messageId);
