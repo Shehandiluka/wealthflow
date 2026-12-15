@@ -75,12 +75,14 @@ type State = {
   quick?: boolean; // short flow: wallet preset, note optional, card offers change buttons
   recent?: string[]; // most-used categories, shown first on the category screen
   hints?: number[]; // recent amounts for the chosen category, offered as buttons
+  browse?: string; // category screen: the main category whose subcategories are open
   wantNote?: boolean; // "📝 Note" tapped on the card
 };
 
 type LbAction = "lent" | "borrowed" | "repaid_to_me" | "repaid_by_me";
 
-type Button = { text: string; callback_data: string };
+// style: Telegram's button colours — success (green), primary (blue), danger (red).
+type Button = { text: string; callback_data: string; style?: "primary" | "success" | "danger" };
 
 // ---------- small helpers ----------
 
@@ -321,7 +323,7 @@ function settle(st: State, accounts: Account[]) {
 }
 
 function view(st: State, accounts: Account[], cats: Category[]): { text: string; rows: Button[][] } {
-  const cancel: Button = { text: "❌ Cancel", callback_data: "x" };
+  const cancel: Button = { text: "❌ Cancel", callback_data: "x", style: "danger" };
   const from = accounts.find((a) => a.id === st.accountId);
   const to = accounts.find((a) => a.id === st.toAccountId);
 
@@ -347,6 +349,7 @@ function view(st: State, accounts: Account[], cats: Category[]): { text: string;
       list.map((a) => ({
         text: `${a.name} (${a.currency})`,
         callback_data: `${prefix}:${a.id.slice(0, 8)}`,
+        style: "primary" as const,
       })),
       2,
     );
@@ -371,26 +374,36 @@ function view(st: State, accounts: Account[], cats: Category[]): { text: string;
     const parents = cats.filter((c) => !c.parent_id && (c.kind === kind || c.kind === "both"));
     const other = kind === "income" ? "Other Income" : "Other";
     const rows: Button[][] = [];
-    if (st.recent?.length) {
-      rows.push(...chunk(st.recent.map((c, i) => ({ text: `⭐ ${c.replace(" > ", " › ")}`, callback_data: `r:${i}` })), 2));
-    }
-    // Every category on one screen: the main one on its own row, its
-    // subcategories underneath in pairs.
-    for (const p of parents) {
-      rows.push([{ text: `📁 ${p.name}`, callback_data: `k:${p.id.slice(0, 8)}` }]);
-      const kids = cats.filter((c) => c.parent_id === p.id);
+    const browsing = st.browse ? cats.find((c) => c.id === st.browse) : undefined;
+    if (browsing) {
+      // Second screen: the subcategories of one main category.
+      const kids = cats.filter((c) => c.parent_id === browsing.id);
+      rows.push([{ text: `${browsing.name} (සාමාන්‍ය)`, callback_data: "g", style: "primary" }]);
       rows.push(...chunk(kids.map((c) => ({ text: c.name, callback_data: `s:${c.id.slice(0, 8)}` })), 2));
+      rows.push([{ text: "↩️ Back", callback_data: "bk" }, cancel]);
+      return { text: `${head}\n\n<b>${esc(browsing.name)}</b> — තෝරන්න:`, rows };
     }
+    // First screen: the most-used categories (one tap), then the main categories.
+    if (st.recent?.length) {
+      rows.push(...chunk(st.recent.map((c, i) => ({
+        text: `⭐ ${c.includes(" > ") ? c.slice(c.indexOf(" > ") + 3) : c}`,
+        callback_data: `r:${i}`,
+        style: "success" as const,
+      })), 2));
+    }
+    const mains: Button[] = parents.map((p) => ({
+      text: cats.some((c) => c.parent_id === p.id) ? `${p.name} ›` : p.name,
+      callback_data: `k:${p.id.slice(0, 8)}`,
+      style: "primary" as const,
+    }));
     if (!parents.length) {
-      rows.push(...chunk(
-        (kind === "income" ? FALLBACK_INCOME : FALLBACK_EXPENSE).map((n) => ({ text: n, callback_data: `f:${n}` })),
-        2,
-      ));
+      mains.push(...(kind === "income" ? FALLBACK_INCOME : FALLBACK_EXPENSE).map((n) => ({ text: n, callback_data: `f:${n}`, style: "primary" as const })));
     }
-    if (!parents.some((c) => c.name === other)) rows.push([{ text: other, callback_data: `f:${other}` }]);
-    rows.push([{ text: "➕ New category", callback_data: "nc" }]);
-    const walletRow: Button[] = st.quick && from ? [{ text: `👛 ${from.name} ⇄`, callback_data: "cw" }] : [];
-    return { text: `${head}\n\nCategory එක තෝරන්න:`, rows: [...rows, [...walletRow, cancel]] };
+    if (!parents.some((c) => c.name === other)) mains.push({ text: other, callback_data: `f:${other}` });
+    rows.push(...chunk(mains, 3));
+    const walletBtn: Button[] = st.quick && from ? [{ text: `👛 ${from.name} ⇄`, callback_data: "cw" }] : [];
+    rows.push([{ text: "➕ New", callback_data: "nc" }, ...walletBtn, cancel]);
+    return { text: `${head}\n\nCategory එක තෝරන්න:`, rows };
   }
 
   if (st.step === "newcat_where") {
@@ -481,7 +494,7 @@ function view(st: State, accounts: Account[], cats: Category[]): { text: string;
       : st.type === "lb_tx" && (st.lbOwed ?? 0) > 0 && cur === st.lbCurrency
       ? [[{ text: `සම්පූර්ණ ඉතිරිය: ${money(st.lbOwed!, cur)}`, callback_data: "lf" }]]
       : st.hints?.length
-      ? [st.hints.map((h, i) => ({ text: money(h), callback_data: `am:${i}` }))]
+      ? [st.hints.map((h, i) => ({ text: money(h), callback_data: `am:${i}`, style: "primary" as const }))]
       : [];
     return {
       text: `${head}\n\n✏️ මුදල type කරලා එවන්න (${cur}). Note එකත් එකට දාන්න පුළුවන්: <code>1500 keells</code>`,
@@ -517,7 +530,7 @@ function view(st: State, accounts: Account[], cats: Category[]): { text: string;
     : [[cancel]];
   return {
     text: `${head}\n\nSave කරන්නද?`,
-    rows: [[{ text: "✅ Save", callback_data: "ok" }], ...change],
+    rows: [[{ text: "✅ Save", callback_data: "ok", style: "success" }], ...change],
   };
 }
 
@@ -1277,7 +1290,7 @@ async function onMenu(chatId: number, messageId: number, data: string) {
       return await show(
         chatId,
         `↩️ <b>Undo last</b>\n\n${line}\n\nමේ transaction එක delete කරලා balance එක ආපහු හදන්නද?`,
-        [[{ text: "🗑 Delete කරන්න", callback_data: `u:${String(tx.id).slice(0, 8)}` }], ...BACK],
+        [[{ text: "🗑 Delete කරන්න", callback_data: `u:${String(tx.id).slice(0, 8)}`, style: "danger" }], ...BACK],
         messageId,
       );
     }
@@ -1657,11 +1670,20 @@ async function onCallback(chatId: number, messageId: number, data: string) {
     if (acc) st.toAccountId = acc.id;
   } else if (data.startsWith("k:") && st.step === "category") {
     const parent = cats.find((c) => !c.parent_id && c.id.startsWith(data.slice(2)));
-    if (parent) st.category = parent.name;
+    if (!parent) return;
+    if (cats.some((c) => c.parent_id === parent.id)) st.browse = parent.id; // open its subcategories
+    else st.category = parent.name;
+  } else if (data === "g" && st.step === "category" && st.browse) {
+    const parent = cats.find((c) => c.id === st.browse);
+    if (!parent) return;
+    st.category = parent.name;
+    delete st.browse;
+  } else if (data === "bk" && st.step === "category" && st.browse) {
+    delete st.browse;
   } else if (data.startsWith("s:") && st.step === "category") {
     const child = cats.find((c) => c.parent_id && c.id.startsWith(data.slice(2)));
     const parent = child ? cats.find((c) => c.id === child.parent_id) : undefined;
-    if (child && parent) st.category = `${parent.name} > ${child.name}`;
+    if (child && parent) { st.category = `${parent.name} > ${child.name}`; delete st.browse; }
   } else if (data.startsWith("f:") && st.step === "category") {
     st.category = data.slice(2);
   } else if (data === "nc" && st.step === "category") {
