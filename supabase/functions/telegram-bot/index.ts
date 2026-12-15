@@ -77,6 +77,7 @@ type State = {
   hints?: number[]; // recent amounts for the chosen category, offered as buttons
   browse?: string; // category screen: the main category whose subcategories are open
   typed?: string; // digits entered on the on-screen number pad
+  msgId?: number; // the one message this entry lives in (edited at every step)
   wantNote?: boolean; // "📝 Note" tapped on the card
 };
 
@@ -109,13 +110,23 @@ function safeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-async function tg(method: string, body: Record<string, unknown>) {
+// deno-lint-ignore no-explicit-any
+async function tg(method: string, body: Record<string, unknown>): Promise<any> {
   const resp = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!resp.ok) console.error("telegram", method, resp.status, await resp.text());
+  if (!resp.ok) {
+    console.error("telegram", method, resp.status, await resp.text());
+    return null;
+  }
+  try { return (await resp.json())?.result ?? null; } catch { return null; }
+}
+
+/** Remove a message (e.g. the user's typed amount) so the chat stays one clean panel. */
+async function drop(chatId: number, messageId?: number) {
+  if (messageId) await tg("deleteMessage", { chat_id: chatId, message_id: messageId });
 }
 
 const chunk = <T,>(arr: T[], n: number): T[][] => {
@@ -124,15 +135,20 @@ const chunk = <T,>(arr: T[], n: number): T[][] => {
   return out;
 };
 
-async function show(chatId: number, text: string, rows: Button[][], messageId?: number) {
+/** Edit the given message, or send a new one; returns the message id shown. */
+async function show(chatId: number, text: string, rows: Button[][], messageId?: number): Promise<number | undefined> {
   const payload = {
     chat_id: chatId,
     text,
     parse_mode: "HTML",
     reply_markup: { inline_keyboard: rows },
   };
-  if (messageId) await tg("editMessageText", { ...payload, message_id: messageId });
-  else await tg("sendMessage", payload);
+  if (messageId) {
+    await tg("editMessageText", { ...payload, message_id: messageId });
+    return messageId;
+  }
+  const sentMsg = await tg("sendMessage", payload);
+  return sentMsg?.message_id;
 }
 
 async function sendMenu(chatId: number, text: string) {
@@ -1450,7 +1466,7 @@ function splitAmountNote(text: string): { amount: number; note: string } | null 
 const INCOME_HINT = /^\s*\+|\b(salary|income|received|refund|bonus|advance|ot|cashback)\b|පඩිය|ලැබුණා/i;
 
 /** Typed "1500 dry food" with nothing in progress: build the whole entry and show one card. */
-async function quickEntry(chatId: number, text: string) {
+async function quickEntry(chatId: number, text: string, userMsgId?: number) {
   const parsed = splitAmountNote(text);
   if (!parsed) return false;
   const accounts = await loadAccounts();
@@ -1469,9 +1485,12 @@ async function quickEntry(chatId: number, text: string) {
     recent: topCategories(recent, cats, type),
   };
   settle(st, accounts);
-  await saveSession(chatId, st);
+  const prev = await loadSession(chatId);
+  if (prev?.msgId) await drop(chatId, prev.msgId);
   const v = view(st, accounts, cats);
-  await show(chatId, v.text, v.rows);
+  st.msgId = await show(chatId, v.text, v.rows);
+  if (st.msgId) await drop(chatId, userMsgId);
+  await saveSession(chatId, st);
   return true;
 }
 
@@ -1500,12 +1519,15 @@ async function startEntry(chatId: number, type: TxType, messageId?: number) {
     }
   }
   settle(st, accounts);
-  await saveSession(chatId, st);
+  // One entry, one message: an unfinished entry's panel is replaced.
+  const prev = messageId ? null : await loadSession(chatId);
+  if (prev?.msgId) await drop(chatId, prev.msgId);
   const v = view(st, accounts, cats);
-  await show(chatId, v.text, v.rows, messageId);
+  st.msgId = await show(chatId, v.text, v.rows, messageId);
+  await saveSession(chatId, st);
 }
 
-async function onText(chatId: number, text: string) {
+async function onText(chatId: number, text: string, userMsgId?: number) {
   const t = text.trim();
   const cmd = t.split(/\s+/)[0].toLowerCase().replace(/@\w+$/, "");
 
@@ -1519,15 +1541,15 @@ async function onText(chatId: number, text: string) {
     await sendMenu(chatId, "අත්හැරියා ✅");
     return;
   }
-  if (t === BTN_EXPENSE || cmd === "/expense") return startEntry(chatId, "expense");
-  if (t === BTN_INCOME || cmd === "/income") return startEntry(chatId, "income");
+  if (t === BTN_EXPENSE || cmd === "/expense") { await drop(chatId, userMsgId); return startEntry(chatId, "expense"); }
+  if (t === BTN_INCOME || cmd === "/income") { await drop(chatId, userMsgId); return startEntry(chatId, "income"); }
   if (t === BTN_TRANSFER || cmd === "/transfer") return startEntry(chatId, "transfer");
   if (t === BTN_MENU || cmd === "/menu") return show(chatId, MENU_TEXT, MENU_ROWS);
 
   // Otherwise the text is an answer to "type the amount" / "type a note".
   const st = await loadSession(chatId);
   if (!st || !["amount", "received", "note", "newcat_name", "pl_name", "lb_name", "lb_base"].includes(st.step)) {
-    if (!t.startsWith("/") && (await quickEntry(chatId, t))) return;
+    if (!t.startsWith("/") && (await quickEntry(chatId, t, userMsgId))) return;
     await sendMenu(
       chatId,
       "යට බොත්තමකින් පටන් ගන්න (Expense, Income, Menu), නැත්නම් කෙලින්ම type කරන්න: <code>1500 dry food</code>",
@@ -1596,15 +1618,21 @@ async function onText(chatId: number, text: string) {
   const accounts = await loadAccounts();
   settle(st, accounts);
   await refreshHints(st);
-  await saveSession(chatId, st);
   const v = view(st, accounts, cats);
-  await show(chatId, v.text, v.rows);
+  // Answer typed into the chat: update the entry's own message and remove the typed one.
+  st.msgId = await show(chatId, v.text, v.rows, st.msgId);
+  if (st.msgId) await drop(chatId, userMsgId);
+  await saveSession(chatId, st);
 }
 
 async function onCallback(chatId: number, messageId: number, data: string) {
   if (data === "x") {
     await clearSession(chatId);
     await tg("editMessageText", { chat_id: chatId, message_id: messageId, text: "❌ අත්හැරියා." });
+    return;
+  }
+  if (data === "go:e" || data === "go:i") {
+    await startEntry(chatId, data === "go:e" ? "expense" : "income", messageId);
     return;
   }
   // Menu screens and undo do not belong to an entry in progress.
@@ -1689,12 +1717,12 @@ async function onCallback(chatId: number, messageId: number, data: string) {
       );
       return;
     }
-    await tg("editMessageText", {
-      chat_id: chatId,
-      message_id: messageId,
-      parse_mode: "HTML",
-      text: `✅ <b>Save උනා</b>\n\n${summary}`,
-    });
+    // Keep going in the same message: start the next entry from here.
+    await show(chatId, `✅ <b>Save උනා</b>\n\n${summary}`, [[
+      { text: "💸 තව Expense", callback_data: "go:e", style: "primary" },
+      { text: "💰 Income", callback_data: "go:i" },
+      { text: "☰ Menu", callback_data: "m" },
+    ]], messageId);
     return;
   }
 
@@ -1805,6 +1833,7 @@ async function onCallback(chatId: number, messageId: number, data: string) {
 
   settle(st, accounts);
   await refreshHints(st);
+  st.msgId = messageId;
   await saveSession(chatId, st);
   const v = view(st, accounts, cats);
   await show(chatId, v.text, v.rows, messageId);
@@ -1847,7 +1876,7 @@ async function handle(update: any) {
       });
       return;
     }
-    await onText(chatId, msg.text);
+    await onText(chatId, msg.text, msg.message_id);
   }
 }
 
