@@ -20,6 +20,7 @@ import { formatCurrency, Currency } from "@/lib/data";
 import { cn, toLocalISODate } from "@/lib/utils";
 import { ToggleSelect } from "@/components/ui/toggle-select";
 import { CategoryTrends } from "@/components/analytics/CategoryTrends";
+import { MonthTimeline } from "@/components/analytics/MonthTimeline";
 import {
   ResponsiveDialog, ResponsiveDialogContent, ResponsiveDialogHeader, ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog";
@@ -509,6 +510,15 @@ const AnalyticsPage = () => {
             amountOf={amountOf}
             currency={activeCurrency}
             onShowTransactions={(title, rows) => setSubDetail({ title, rows })}
+          />
+
+          {/* One month as a timeline: opening balance → each movement → closing balance */}
+          <MonthTimeline
+            transactions={transactions}
+            accounts={accounts}
+            onlyCurrency={isOverview ? null : activeCurrency}
+            currency={activeCurrency}
+            convertToBase={convertToBase}
           />
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
