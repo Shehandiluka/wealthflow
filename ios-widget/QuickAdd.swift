@@ -3,24 +3,6 @@ import WidgetKit
 #if canImport(AppIntents)
 import AppIntents
 
-/// The widget's eye button: show amounts for 30 seconds, or hide them again.
-@available(iOS 16.0, *)
-struct RevealAmountsIntent: AppIntent {
-    static var title: LocalizedStringResource = "Show amounts"
-    static var openAppWhenRun: Bool = false
-
-    func perform() async throws -> some IntentResult {
-        let key = "wf.widget.revealUntil"
-        let now = Date().timeIntervalSince1970
-        if let t = WFShared.defaults?.object(forKey: key) as? Double, t > now {
-            WFShared.defaults?.removeObject(forKey: key)
-        } else {
-            WFShared.defaults?.set(now + 30, forKey: key)
-        }
-        WidgetCenter.shared.reloadAllTimelines()
-        return .result()
-    }
-}
 #endif
 
 /// Talks to the "quick-add" edge function with the key the app stored in the
