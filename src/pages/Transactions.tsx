@@ -134,7 +134,12 @@ const TransactionsPage = () => {
   useEffect(() => {
     if (!addParam || isLoading) return;
     handleDialogOpen(true);
-    setSearchParams((p) => { p.delete("add"); return p; }, { replace: true });
+    // The iPhone widget (older iOS) passes a ready-made entry to confirm.
+    const amt = searchParams.get("amount"), cat = searchParams.get("category"), acc = searchParams.get("account");
+    if (amt) setTxAmount(amt);
+    if (cat) setTxCategory(cat);
+    if (acc) setTxAccountId(acc);
+    setSearchParams((p) => { ["add", "amount", "category", "account"].forEach((k) => p.delete(k)); return p; }, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addParam, isLoading]);
 

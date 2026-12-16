@@ -7,6 +7,8 @@ import { useExchangeRates } from "@/hooks/useExchangeRates";
 import { formatCurrency, Currency, EXCHANGE_RATES } from "@/lib/data";
 import { remittances } from "@/lib/remittance";
 import { ToggleSelect } from "@/components/ui/toggle-select";
+import { RateAlertCard } from "@/components/remittance/RateAlertCard";
+import { HomeSpending } from "@/components/remittance/HomeSpending";
 
 const fmtDate = (d: string) => new Date(d + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const fmtRate = (r: number) => r.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -54,6 +56,8 @@ const RemittancesPage = () => {
         <p className="text-sm text-muted-foreground mt-0.5">Transfers between wallets in different currencies</p>
       </div>
 
+      <RateAlertCard todayRate={rateOf("ILS") / rateOf("LKR")} />
+
       {pairs.length === 0 ? (
         <div className="glass-card p-8 text-center text-muted-foreground">
           <Send className="h-10 w-10 mx-auto mb-3 opacity-50" />
@@ -99,6 +103,8 @@ const RemittancesPage = () => {
               </p>
             )}
           </div>
+
+          <HomeSpending currency={to || "LKR"} />
 
           <div className="glass-card divide-y divide-border">
             <h3 className="text-sm font-semibold text-muted-foreground p-4">By month</h3>

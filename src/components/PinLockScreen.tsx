@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
+import { biometricEnabled, biometricLabel, biometricType, biometricUnlock } from "@/lib/biometric";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -221,6 +222,34 @@ export function PinLockScreen({ onUnlock }: PinLockScreenProps) {
   const [showForgot, setShowForgot] = useState(false);
   const [lockedUntil, setLockedUntil] = useState<number | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
+  const [bioType, setBioType] = useState<"faceId" | "touchId" | null>(null);
+
+  const tryBiometric = useCallback(async () => {
+    if (!user) return;
+    if (await biometricUnlock()) {
+      clearAttempts(user.id);
+      onUnlock();
+    }
+  }, [user, onUnlock]);
+
+  // iPhone app: if Face ID is turned on, ask for it as soon as the lock shows.
+  useEffect(() => {
+    if (!user || !biometricEnabled(user.id)) return;
+    let cancelled = false;
+    void biometricType().then((t) => {
+      if (cancelled || !t) return;
+      setBioType(t);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (bioType && hasPin && !isSetup && !lockedUntil) void tryBiometric();
+    // only when Face ID becomes ready, not on every PIN change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bioType, hasPin]);
 
   useEffect(() => {
     if (!user) return;
@@ -430,10 +459,15 @@ export function PinLockScreen({ onUnlock }: PinLockScreenProps) {
                   >
                     Forgot PIN?
                   </button>
-                  <p className="text-xs text-muted-foreground">
-                    <Fingerprint className="h-3.5 w-3.5 inline mr-1" />
-                    Biometric unlock coming soon
-                  </p>
+                  {bioType && (
+                    <button
+                      onClick={() => void tryBiometric()}
+                      className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-primary/10 text-primary text-sm font-medium"
+                    >
+                      <Fingerprint className="h-4 w-4" />
+                      Unlock with {biometricLabel(bioType)}
+                    </button>
+                  )}
                   <button
                     onClick={() => signOut()}
                     className="text-xs text-muted-foreground hover:text-destructive transition-colors flex items-center gap-1.5 mx-auto"

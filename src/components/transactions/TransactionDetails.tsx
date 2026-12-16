@@ -1,4 +1,5 @@
 import { ProjectPicker } from "@/components/projects/ProjectPicker";
+import { DocumentsPanel } from "@/components/documents/DocumentsPanel";
 import { ArrowDownLeft, ArrowUpRight, ArrowRightLeft, Pencil, Trash2, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -122,6 +123,8 @@ export function TransactionDetails({ transaction: tx, open, onOpenChange, onEdit
             {isTransfer && <Row label="Received" value={formatCurrency(received, toCur)} />}
             {tx.type === "expense" && <ProjectPicker tx={tx} />}
           </div>
+
+          <DocumentsPanel link={{ transaction_id: tx.id }} compact />
 
           {/* Net impact */}
           <div>

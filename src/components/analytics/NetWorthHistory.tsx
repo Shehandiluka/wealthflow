@@ -7,6 +7,7 @@ import { useAccounts } from "@/hooks/useAccounts";
 import { useTransactions } from "@/hooks/useTransactions";
 import { useDebts } from "@/hooks/useDebts";
 import { useInvestments } from "@/hooks/useInvestments";
+import { useAssets } from "@/hooks/useAssets";
 import { useConvertToBase } from "@/hooks/useExchangeRates";
 import { formatCurrency, Currency } from "@/lib/data";
 import { monthEnds, netWorthHistory } from "@/lib/networth";
@@ -17,13 +18,14 @@ const short = (n: number) => {
   return n < 0 ? `-${s}` : s;
 };
 
-/** Net worth (wallets + investments − debts) at the end of each of the last 12 months, in LKR. */
+/** Net worth (wallets + investments + property − debts) at the end of each of the last 12 months, in LKR. */
 export function NetWorthHistory() {
   const { user } = useAuth();
   const { data: accounts = [] } = useAccounts();
   const { data: txs = [] } = useTransactions();
   const { data: debts = [] } = useDebts();
   const { data: investments = [] } = useInvestments();
+  const { data: assets = [] } = useAssets();
   const convert = useConvertToBase();
   const { data: extra } = useQuery({
     queryKey: ["networth-contributions", user?.id],
@@ -44,11 +46,11 @@ export function NetWorthHistory() {
     const first = txs.length ? txs[txs.length - 1].date : null;
     return netWorthHistory(
       monthEnds(12),
-      { accounts, txs, debts, investments, invContributions: extra.inv, goalContributions: extra.goal },
+      { accounts, txs, debts, investments, assets, invContributions: extra.inv, goalContributions: extra.goal },
       (a, c) => convert(a, c as Currency),
     ).filter((p) => !first || p.date >= first.slice(0, 8) + "01");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accounts, txs, debts, investments, extra]);
+  }, [accounts, txs, debts, investments, assets, extra]);
 
   if (points.length < 2) return null;
   const nowP = points[points.length - 1];
@@ -89,9 +91,10 @@ export function NetWorthHistory() {
           </AreaChart>
         </ResponsiveContainer>
       </div>
-      <div className="grid grid-cols-3 gap-2 mt-3 text-center">
+      <div className={`grid ${nowP.assets > 0 ? "grid-cols-4" : "grid-cols-3"} gap-2 mt-3 text-center`}>
         <div><p className="text-[11px] text-muted-foreground">Wallets</p><p className="text-xs font-mono font-semibold">{short(nowP.cash)}</p></div>
         <div><p className="text-[11px] text-muted-foreground">Investments</p><p className="text-xs font-mono font-semibold">{short(nowP.investments)}</p></div>
+        {nowP.assets > 0 && <div><p className="text-[11px] text-muted-foreground">Property</p><p className="text-xs font-mono font-semibold">{short(nowP.assets)}</p></div>}
         <div><p className="text-[11px] text-muted-foreground">Debts</p><p className="text-xs font-mono font-semibold text-destructive">−{short(nowP.debts)}</p></div>
       </div>
       <p className="text-[11px] text-muted-foreground mt-3">In LKR at today's rates. Investments count what you put in, plus any value updates you recorded.</p>

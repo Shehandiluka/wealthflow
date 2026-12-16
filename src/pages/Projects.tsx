@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { DocumentsPanel } from "@/components/documents/DocumentsPanel";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Hammer, Loader2, Pencil, Plus, Trash2, Unlink } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -245,6 +246,10 @@ function ProjectDetail({ id }: { id: string }) {
             </div>
           );
         })}
+      </div>
+
+      <div className="glass-card p-4">
+        <DocumentsPanel link={{ project_id: project.id }} />
       </div>
 
       <div className="space-y-2">

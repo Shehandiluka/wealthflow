@@ -41,6 +41,9 @@ const PaydayPlan = lazy(() => import("./pages/PaydayPlan"));
 const Requests = lazy(() => import("./pages/Requests"));
 const Statement = lazy(() => import("./pages/Statement"));
 const Projects = lazy(() => import("./pages/Projects"));
+const Assets = lazy(() => import("./pages/Assets"));
+const Documents = lazy(() => import("./pages/Documents"));
+const YearReview = lazy(() => import("./pages/YearReview"));
 
 function RouteLoader() {
   return (
@@ -156,6 +159,10 @@ function AppRoutes() {
                   <Route path="/statement/:month?" element={<Statement />} />
                   <Route path="/projects" element={<Projects />} />
                   <Route path="/projects/:id" element={<Projects />} />
+                  <Route path="/assets" element={<Assets />} />
+                  <Route path="/documents" element={<Documents />} />
+                  <Route path="/review" element={<YearReview />} />
+                  <Route path="/review/:year" element={<YearReview />} />
                   <Route path="*" element={<NotFound />} />
                 </Routes>
               </Suspense>

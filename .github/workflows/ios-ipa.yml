@@ -44,9 +44,9 @@ jobs:
 
       - name: Home-screen widget + wealthflow:// links
         run: |
-          cp ios-widget/App/*.swift ios-widget/Shared.swift ios/App/App/
+          cp ios-widget/App/*.swift ios-widget/Shared.swift ios-widget/QuickAdd.swift ios/App/App/
           mkdir -p ios/App/WealthFlowWidget
-          cp ios-widget/WealthFlowWidget/* ios-widget/Shared.swift ios/App/WealthFlowWidget/
+          cp ios-widget/WealthFlowWidget/* ios-widget/Shared.swift ios-widget/QuickAdd.swift ios/App/WealthFlowWidget/
           # Capacitor's view controller → ours, which registers the WidgetBridge plugin.
           sed -i '' 's/customClass="CAPBridgeViewController" customModule="Capacitor"/customClass="MainViewController" customModule="App" customModuleProvider="target"/' ios/App/App/Base.lproj/Main.storyboard
           grep -q MainViewController ios/App/App/Base.lproj/Main.storyboard
@@ -56,6 +56,7 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLName string com.swiftlk.wealthflow" "$PLIST"
           /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" "$PLIST"
           /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string wealthflow" "$PLIST"
+          plutil -insert NSFaceIDUsageDescription -string "Unlock WealthFlow with Face ID instead of your PIN." "$PLIST"
           gem list -i xcodeproj >/dev/null || sudo gem install xcodeproj --no-document
           cd ios/App && ruby ../../ios-widget/add_widget.rb
 

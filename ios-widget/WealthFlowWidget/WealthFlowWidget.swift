@@ -1,50 +1,6 @@
 import WidgetKit
 import SwiftUI
 
-// MARK: - Data the app writes (see src/lib/widget.ts)
-
-struct Money: Codable, Hashable {
-    let currency: String
-    let amount: Double
-}
-
-struct Wallet: Codable, Hashable {
-    let name: String
-    let currency: String
-    let balance: Double
-}
-
-struct Bill: Codable, Hashable {
-    let name: String
-    let due: String
-    let amount: Double
-    let currency: String
-}
-
-struct Snapshot: Codable {
-    let updatedAt: String
-    let totals: [Money]
-    let today: [Money]
-    let month: [Money]
-    let wallets: [Wallet]
-    let nextBill: Bill?
-
-    static func load() -> Snapshot? {
-        guard let json = WFShared.defaults?.string(forKey: WFShared.snapshotKey),
-              let data = json.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(Snapshot.self, from: data)
-    }
-
-    static let sample = Snapshot(
-        updatedAt: "",
-        totals: [Money(currency: "LKR", amount: 245_000), Money(currency: "ILS", amount: 3_150)],
-        today: [Money(currency: "ILS", amount: 42)],
-        month: [Money(currency: "ILS", amount: 1_280)],
-        wallets: [Wallet(name: "Bank", currency: "LKR", balance: 180_000), Wallet(name: "Cash", currency: "ILS", balance: 900)],
-        nextBill: Bill(name: "Phone", due: "2026-12-20", amount: 59, currency: "ILS")
-    )
-}
-
 // MARK: - Formatting
 
 enum Fmt {
@@ -311,7 +267,6 @@ extension View {
     }
 }
 
-@main
 struct WealthFlowWidget: Widget {
     var families: [WidgetFamily] {
         var f: [WidgetFamily] = [.systemSmall, .systemMedium]
@@ -328,5 +283,87 @@ struct WealthFlowWidget: Widget {
         .configurationDisplayName("WealthFlow")
         .description("Balances, today's spending and a quick + to add.")
         .supportedFamilies(families)
+    }
+}
+
+// MARK: - Quick add widget (one-tap buttons)
+
+struct PresetTile: View {
+    let preset: Preset
+    let index: Int
+
+    var label: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(preset.label).font(.system(size: 12, weight: .semibold)).foregroundColor(.white).lineLimit(1)
+            Text(Fmt.money(preset.amount, preset.currency)).font(.system(size: 11)).foregroundColor(brand).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .padding(.horizontal, 8)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.08)))
+    }
+
+    var body: some View {
+        if #available(iOSApplicationExtension 17.0, *) {
+            // Saves straight away, without opening the app.
+            Button(intent: QuickPresetIntent(index: index)) { label }.buttonStyle(.plain)
+        } else {
+            Link(destination: URL(string: "wealthflow://add?preset=\(index)")!) { label }
+        }
+    }
+}
+
+struct QuickAddView: View {
+    @Environment(\.widgetFamily) var family
+    let entry: Entry
+
+    var body: some View {
+        let presets = Array((entry.snapshot?.presets ?? []).prefix(family == .systemMedium ? 4 : 2))
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Header()
+                Spacer()
+                if family == .systemMedium { AddButton() }
+            }
+            if let msg = QuickAddClient.recent {
+                Text("✓ " + msg).font(.system(size: 10)).foregroundColor(brand).lineLimit(2).minimumScaleFactor(0.7)
+            }
+            if presets.isEmpty {
+                Spacer()
+                Text("Add a few expenses in the app and your usual ones show up here.")
+                    .font(.system(size: 11)).foregroundColor(.white.opacity(0.75))
+                Spacer()
+            } else if family == .systemMedium {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                    ForEach(Array(presets.enumerated()), id: \.offset) { i, p in
+                        PresetTile(preset: p, index: i).frame(height: 40)
+                    }
+                }
+            } else {
+                ForEach(Array(presets.enumerated()), id: \.offset) { i, p in
+                    PresetTile(preset: p, index: i)
+                }
+            }
+        }
+        .widgetURL(addURL)
+        .wfBackground(bg)
+    }
+}
+
+struct QuickAddWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "WealthFlowQuickAdd", provider: Provider()) { entry in
+            QuickAddView(entry: entry)
+        }
+        .configurationDisplayName("Quick add")
+        .description("Tap your usual expenses to save them instantly (iOS 17+).")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+@main
+struct WealthFlowWidgets: WidgetBundle {
+    var body: some Widget {
+        WealthFlowWidget()
+        QuickAddWidget()
     }
 }

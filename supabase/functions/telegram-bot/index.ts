@@ -1121,6 +1121,9 @@ async function monthlyMessage(today: string): Promise<string> {
     { from: firstBefore, to: lastBefore, label: "කලින් මාසෙට" },
   )];
   parts.push(await reportBalances());
+  if (today.slice(5, 7) === "01") {
+    parts.push(`🎉 <b>${Number(today.slice(0, 4)) - 1} අවුරුද්දේ සාරාංශය</b> app එකේ ලෑස්තියි — Menu → Year in review.`);
+  }
   return parts.join("\n\n");
 }
 
@@ -1175,6 +1178,173 @@ async function dailyReminders(today: string): Promise<{ text: string; rows: Butt
   return lines.length ? { text: `⏰ <b>මතක් කිරීම</b>\n\n${lines.join("\n")}`, rows } : null;
 }
 
+// ---------- smart alerts, rate alerts, weekly backup ----------
+
+interface Settings {
+  rate_alert_enabled?: boolean; rate_alert_target?: number | null; rate_alert_last_sent?: string | null;
+  spending_alerts_enabled?: boolean; backup_weekly?: boolean;
+}
+
+async function loadSettings(): Promise<Settings> {
+  const { data } = await admin.from("user_settings").select("*").eq("user_id", USER_ID).maybeSingle();
+  return (data ?? { spending_alerts_enabled: true, backup_weekly: true }) as Settings;
+}
+
+/** Real spending per currency and main category in [from, to]. */
+async function spendingByCategory(from: string, to: string) {
+  const { data, error } = await admin
+    .from("transactions")
+    .select("type, amount, currency, category, investment_id, debt_id, is_interest_payment")
+    .eq("user_id", USER_ID)
+    .gte("date", from)
+    .lte("date", to);
+  if (error) throw error;
+  const out = new Map<string, number>(); // "ILS|Food" -> total
+  for (const t of (data ?? []) as Tx[]) {
+    if (flowKind(t) !== "spending") continue;
+    const key = `${t.currency}|${String(t.category ?? "Other").split(" > ")[0]}`;
+    out.set(key, (out.get(key) ?? 0) + Number(t.amount));
+  }
+  return out;
+}
+
+const ALERT_MIN: Record<string, number> = { ILS: 100, LKR: 5000, USD: 30 };
+
+/**
+ * Categories where the last 7 days cost clearly more than a usual week
+ * (average of the 8 weeks before): at least 40% more and a real amount more.
+ * Each category is mentioned at most once per week.
+ */
+async function spendingAlerts(today: string): Promise<string | null> {
+  const settings = await loadSettings();
+  if (settings.spending_alerts_enabled === false) return null;
+  const now = await spendingByCategory(addDays(today, -6), today);
+  const before = await spendingByCategory(addDays(today, -62), addDays(today, -7));
+  const dow = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0
+  const weekStart = addDays(today, -dow);
+  const { data: sent } = await admin.from("spending_alert_log").select("category").eq("user_id", USER_ID).eq("week_start", weekStart);
+  const already = new Set((sent ?? []).map((r: { category: string }) => r.category));
+  const hits: { key: string; cur: string; cat: string; now: number; usual: number }[] = [];
+  for (const [key, total] of now) {
+    const [cur, cat] = key.split("|");
+    const usual = (before.get(key) ?? 0) / 8;
+    if (usual <= 0 || already.has(key)) continue;
+    if (total >= usual * 1.4 && total - usual >= (ALERT_MIN[cur] ?? 100)) hits.push({ key, cur, cat, now: total, usual });
+  }
+  if (!hits.length) return null;
+  hits.sort((a, b) => b.now / b.usual - a.now / a.usual);
+  const top = hits.slice(0, 3);
+  await admin.from("spending_alert_log").upsert(
+    top.map((h) => ({ user_id: USER_ID, category: h.key, week_start: weekStart })),
+    { onConflict: "user_id,category,week_start" },
+  );
+  const lines = top.map((h) =>
+    `• <b>${esc(h.cat)}</b>: ${money(round2(h.now), h.cur)} — සාමාන්‍ය සතියට වඩා ${Math.round((h.now / h.usual - 1) * 100)}%ක් වැඩියි (සාමාන්‍යයෙන් ${money(round2(h.usual), h.cur)})`);
+  return `👀 <b>පහුගිය දවස් 7 වියදම</b>\n\n${lines.join("\n")}`;
+}
+
+/** Fetch today's rates, keep the app's table fresh and a daily history. Returns LKR for 1 ILS. */
+async function refreshRates(today: string): Promise<number | null> {
+  try {
+    const res = await fetch("https://open.er-api.com/v6/latest/LKR");
+    const api = await res.json();
+    if (api?.result !== "success") return null;
+    const rates: Record<string, number> = { LKR: 1 };
+    for (const c of ["USD", "EUR", "GBP", "ILS"]) {
+      const r = Number(api.rates?.[c]);
+      if (r > 0) rates[c] = Math.round((1 / r) * 100) / 100;
+    }
+    await admin.from("exchange_rates").upsert({ base_currency: "LKR", rates, updated_at: new Date().toISOString() }, { onConflict: "base_currency" });
+    if (rates.ILS) await admin.from("exchange_rate_history").upsert({ day: today, ils_lkr: rates.ILS }, { onConflict: "day" });
+    return rates.ILS ?? null;
+  } catch (e) {
+    console.error("rates", e);
+    return null;
+  }
+}
+
+/** "Good time to send money home": the rate reached your target, or the best in 30 days. */
+async function rateAlert(today: string): Promise<string | null> {
+  const rate = await refreshRates(today);
+  const s = await loadSettings();
+  if (!rate || !s.rate_alert_enabled || s.rate_alert_last_sent === today) return null;
+  const { data: hist } = await admin
+    .from("exchange_rate_history")
+    .select("day, ils_lkr")
+    .gte("day", addDays(today, -30))
+    .lt("day", today);
+  const past = ((hist ?? []) as { ils_lkr: number }[]).map((h) => Number(h.ils_lkr));
+  const best = past.length ? Math.max(...past) : 0;
+  const low = past.length ? Math.min(...past) : 0;
+  const target = Number(s.rate_alert_target) || 0;
+  const hitTarget = target > 0 && rate >= target;
+  const isBest = past.length >= 7 && rate > best;
+  if (!hitTarget && !isBest) return null;
+  await admin.from("user_settings").update({ rate_alert_last_sent: today }).eq("user_id", USER_ID);
+  const why = hitTarget ? `ඔබ දාපු ඉලක්කය (Rs. ${target}) ට ආවා` : "දවස් 30ක හොඳම rate එක";
+  const lines = [
+    `💱 <b>ගෙදරට සල්ලි යවන්න හොඳ වෙලාවක්</b>`,
+    ``,
+    `අද ₪1 = <b>Rs. ${rate.toFixed(2)}</b> — ${why}.`,
+    `₪1,000 යැව්වොත් ≈ Rs. ${Math.round(rate * 1000).toLocaleString("en-US")}`,
+  ];
+  if (past.length >= 7) lines.push(`දවස් 30: අඩුම Rs. ${low.toFixed(2)} · වැඩිම Rs. ${best.toFixed(2)}`);
+  return lines.join("\n");
+}
+
+/** Everything that's yours, as one JSON file (the app's Settings → Backup can read the transactions as CSV too). */
+const BACKUP_TABLES = [
+  "accounts", "transactions", "categories", "budgets", "debts", "recurring_transactions",
+  "savings_goals", "savings_goal_contributions", "investments", "investment_contributions",
+  "lending_contacts", "lending_transactions", "pay_later", "pay_later_items", "pay_later_payments",
+  "trips", "trip_planned_expenses", "projects", "project_phases", "assets", "salary_plans", "user_settings",
+];
+
+async function buildBackup(): Promise<{ json: string; csv: string; count: number }> {
+  const tables: Record<string, unknown[]> = {};
+  for (const t of BACKUP_TABLES) {
+    const rows: unknown[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await admin.from(t).select("*").eq("user_id", USER_ID).range(from, from + 999);
+      if (error) break;
+      rows.push(...(data ?? []));
+      if (!data || data.length < 1000) break;
+    }
+    tables[t] = rows;
+  }
+  const names = new Map((tables.accounts as { id: string; name: string }[]).map((a) => [a.id, a.name]));
+  const q = (v: unknown) => {
+    const s = v === null || v === undefined ? "" : String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const txs = (tables.transactions as Tx[]).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const csv = [
+    "date,type,amount,currency,category,description,wallet,to_wallet",
+    ...txs.map((t) => [t.date, t.type, t.amount, t.currency, t.category, t.description,
+      names.get(String(t.account_id)) ?? "", t.to_account_id ? names.get(String(t.to_account_id)) ?? "" : ""].map(q).join(",")),
+  ].join("\n");
+  const json = JSON.stringify({ app: "WealthFlow", version: 1, exported_at: new Date().toISOString(), tables }, null, 1);
+  return { json, csv, count: txs.length };
+}
+
+async function sendFile(chatId: number, name: string, content: string, caption?: string) {
+  const form = new FormData();
+  form.append("chat_id", String(chatId));
+  if (caption) { form.append("caption", caption); form.append("parse_mode", "HTML"); }
+  form.append("document", new Blob([content], { type: name.endsWith(".csv") ? "text/csv" : "application/json" }), name);
+  const resp = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendDocument`, { method: "POST", body: form });
+  if (!resp.ok) console.error("sendDocument", resp.status, await resp.text());
+  return resp.ok;
+}
+
+async function sendBackup(chatId: number, today: string): Promise<boolean> {
+  const b = await buildBackup();
+  const ok1 = await sendFile(chatId, `wealthflow-backup-${today}.json`, b.json,
+    `🗄 <b>සතියේ backup</b> · transactions ${b.count}\nමේ file දෙක Telegram එකේ ආරක්ෂිතව තියෙනවා.`);
+  const ok2 = await sendFile(chatId, `wealthflow-transactions-${today}.csv`, b.csv);
+  return ok1 && ok2;
+}
+
 /** Runs one scheduled job and sends the result to the owner's chat. */
 async function runJob(job: string, payload: Record<string, unknown> = {}): Promise<string> {
   const chatId = Number(ALLOWED_CHATS[0]);
@@ -1183,6 +1353,9 @@ async function runJob(job: string, payload: Record<string, unknown> = {}): Promi
   let text: string | null = null;
   let rows: Button[][] = [];
   if (job === "weekly") text = await weeklyMessage(today);
+  else if (job === "alerts") text = await spendingAlerts(today);
+  else if (job === "rates") text = await rateAlert(today);
+  else if (job === "backup") return (await sendBackup(chatId, today)) ? "sent" : "failed";
   else if (job === "monthly") text = await monthlyMessage(today);
   else if (job === "daily") {
     const d = await dailyReminders(today);
@@ -1198,6 +1371,7 @@ async function runJob(job: string, payload: Record<string, unknown> = {}): Promi
     parse_mode: "HTML",
     reply_markup: { inline_keyboard: [...rows, [{ text: "☰ Menu", callback_data: "m" }]] },
   });
+  if (job === "weekly" && (await loadSettings()).backup_weekly !== false) await sendBackup(chatId, today);
   return "sent";
 }
 

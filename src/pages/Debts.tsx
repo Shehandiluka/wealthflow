@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { DocumentsPanel } from "@/components/documents/DocumentsPanel";
 import { motion, AnimatePresence } from "framer-motion";
 import { Calendar, Plus, Loader2, Pencil, Trash2, CreditCard, ChevronDown, CheckCircle2, Percent } from "lucide-react";
 import { formatCurrency, Currency, CURRENCY_SYMBOLS } from "@/lib/data";
@@ -425,6 +426,7 @@ const DebtsPage = () => {
             { name: eName, total: eTotal, remaining: eRemaining, emi: eEmi, dueDate: eDueDate, currency: eCurrency, description: eDescription, interestKind: eInterestKind, interestValue: eInterestValue },
             { setName: setEName, setTotal: setETotal, setRemaining: setERemaining, setEmi: setEEmi, setDueDate: setEDueDate, setCurrency: setECurrency, setDescription: setEDescription, setInterestKind: setEInterestKind, setInterestValue: setEInterestValue },
             updateDebt.isPending)}
+          {editDebt && <DocumentsPanel link={{ debt_id: editDebt.id }} compact className="mt-4" />}
         </ResponsiveDialogContent>
       </ResponsiveDialog>
     </div>

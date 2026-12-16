@@ -15,11 +15,15 @@ export interface WidgetSnapshot {
   month: { currency: string; amount: number }[];
   wallets: { name: string; currency: string; balance: number }[];
   nextBill: { name: string; due: string; amount: number; currency: string } | null;
+  /** The widget's one-tap buttons: your most repeated expenses. */
+  presets: WidgetPreset[];
 }
+
+export interface WidgetPreset { label: string; amount: number; category: string; accountId: string | null; currency: string }
 
 interface SAccount { id: string; name: string; balance: number; currency: string }
 interface STx {
-  type: string; amount: number; date: string; account_id: string; category: string | null;
+  type: string; amount: number; date: string; account_id: string; category: string | null; description?: string | null;
   investment_id?: string | null; debt_id?: string | null; is_interest_payment?: boolean | null;
 }
 interface SBill { description: string; next_due: string; amount: number; account_id: string; is_active: boolean; type: string; currency?: string }
@@ -55,6 +59,7 @@ export function buildWidgetSnapshot(now: Date, accounts: SAccount[], txs: STx[],
     .sort((a, b) => a.next_due.localeCompare(b.next_due))[0];
 
   return {
+    presets: buildPresets(now, txs, cur),
     updatedAt: now.toISOString(),
     totals: byCurrency(totals),
     today: byCurrency(today),
@@ -69,8 +74,42 @@ export function buildWidgetSnapshot(now: Date, accounts: SAccount[], txs: STx[],
   };
 }
 
+/**
+ * Your most repeated real expenses over the last 60 days (same category,
+ * wallet and amount), e.g. "Food ₪50". Up to 4, used at least twice.
+ */
+export function buildPresets(now: Date, txs: STx[], cur: Map<string, string>): WidgetPreset[] {
+  const since = toLocalISODate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 60));
+  const counts = new Map<string, { p: WidgetPreset; n: number; last: string }>();
+  for (const t of txs) {
+    if (t.date < since || !isSpending({ ...t, category: t.category ?? "" })) continue;
+    const currency = cur.get(t.account_id);
+    if (!currency || !t.category) continue;
+    const amount = Math.round(Number(t.amount) * 100) / 100;
+    const k = `${t.category}|${t.account_id}|${amount}`;
+    const e = counts.get(k);
+    if (e) {
+      e.n++;
+      if (t.date > e.last) e.last = t.date;
+    } else {
+      const leaf = t.category.split(">").pop()!.trim();
+      counts.set(k, { p: { label: leaf, amount, category: t.category, accountId: t.account_id, currency }, n: 1, last: t.date });
+    }
+  }
+  const picked: WidgetPreset[] = [];
+  for (const e of [...counts.values()].filter((e) => e.n >= 2).sort((a, b) => b.n - a.n || b.last.localeCompare(a.last))) {
+    // one button per category keeps the widget varied
+    if (picked.some((p) => p.category === e.p.category)) continue;
+    picked.push(e.p);
+    if (picked.length === 4) break;
+  }
+  return picked;
+}
+
 interface WidgetBridgePlugin {
   update(options: { json: string }): Promise<void>;
+  setQuickAdd(options: { url: string; key: string }): Promise<void>;
+  hasQuickAdd(): Promise<{ ready: boolean }>;
   clear(): Promise<void>;
 }
 
@@ -98,5 +137,25 @@ export async function clearWidget() {
     await WidgetBridge.clear();
   } catch {
     /* ignore */
+  }
+}
+
+/** Gives Siri and the widget buttons the key they use to save entries. */
+export async function setQuickAddKey(url: string, key: string) {
+  if (!onIOS()) return false;
+  try {
+    await WidgetBridge.setQuickAdd({ url, key });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function hasQuickAddKey() {
+  if (!onIOS()) return false;
+  try {
+    return (await WidgetBridge.hasQuickAdd()).ready;
+  } catch {
+    return false;
   }
 }

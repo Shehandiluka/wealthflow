@@ -13,13 +13,15 @@ export interface NWInvestment { id: string; value: number; currency: string; cre
 export interface NWInvContribution { investment_id: string; value_change: number; date: string }
 export interface NWGoalContribution { account_id: string | null; amount: number; date: string }
 
-export interface NWPoint { date: string; cash: number; investments: number; debts: number; net: number }
+export interface NWAsset { value: number; currency: string; purchase_date: string | null; created_at: string; include_in_net_worth: boolean }
+export interface NWPoint { date: string; cash: number; investments: number; assets: number; debts: number; net: number }
 
 export function netWorthHistory(
   dates: string[], // ISO dates (inclusive end of day), any order
   data: {
     accounts: NWAccount[]; txs: NWTx[]; debts: NWDebt[]; investments: NWInvestment[];
     invContributions: NWInvContribution[]; goalContributions: NWGoalContribution[];
+    assets?: NWAsset[];
   },
   toBase: (amount: number, currency: string) => number,
 ): NWPoint[] {
@@ -67,7 +69,13 @@ export function netWorthHistory(
       }
       debts += toBase(Math.max(0, r), debt.currency);
     }
-    return { date: d, cash, investments, debts, net: cash + investments - debts };
+    // Property counts at today's value from the day it was bought (or added).
+    let assets = 0;
+    for (const a of data.assets ?? []) {
+      if (!a.include_in_net_worth || (a.purchase_date ?? a.created_at.slice(0, 10)) > d) continue;
+      assets += toBase(Number(a.value), a.currency);
+    }
+    return { date: d, cash, investments, assets, debts, net: cash + investments + assets - debts };
   });
 }
 

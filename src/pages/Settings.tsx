@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { toLocalISODate, errorMessage } from "@/lib/utils";
 import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
-import { User, Globe, Lock, Loader2, Check, Download, Upload, Database, Trash2, RefreshCw } from "lucide-react";
+import { User, Globe, Lock, Loader2, Check, Download, Upload, Database, Trash2, RefreshCw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,6 +41,7 @@ import { z } from "zod";
 import { SmsImportSettings } from "@/components/settings/SmsImportSettings";
 import { DraftReminderSettings } from "@/components/settings/DraftReminderSettings";
 import { PushNotificationSettings } from "@/components/settings/PushNotificationSettings";
+import { SmartSettings } from "@/components/settings/SmartSettings";
 import { DataHealthCheck } from "@/components/settings/DataHealthCheck";
 import { CsvExport } from "@/components/settings/CsvExport";
 
@@ -574,6 +575,7 @@ const SettingsPage = () => {
           { id: "settings-health", label: "Data Health" },
           { id: "settings-export", label: "Export" },
           { id: "settings-backup", label: "Backup" },
+          { id: "settings-smart", label: "Smart features" },
           { id: "settings-security", label: "Security" },
           { id: "settings-danger", label: "Danger Zone" },
         ].map((s) => (
@@ -793,6 +795,15 @@ const SettingsPage = () => {
           </AlertDialog>
         </div>
       </motion.div>
+
+      {/* Smart features: Face ID, round-up, alerts, backup */}
+      <div id="settings-smart" className="scroll-mt-24 glass-card p-5 space-y-4">
+        <div className="flex items-center gap-2 mb-1">
+          <Sparkles className="h-4 w-4 text-primary" />
+          <h2 className="text-sm font-semibold text-muted-foreground tracking-normal">Smart features</h2>
+        </div>
+        <SmartSettings />
+      </div>
 
       {/* Security Section */}
       <motion.div

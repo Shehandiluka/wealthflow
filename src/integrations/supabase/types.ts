@@ -57,6 +57,52 @@ export type Database = {
         }
         Relationships: []
       }
+      assets: {
+        Row: {
+          created_at: string
+          currency: string
+          id: string
+          include_in_net_worth: boolean
+          kind: string
+          name: string
+          notes: string | null
+          purchase_date: string | null
+          purchase_price: number | null
+          updated_at: string
+          user_id: string
+          value: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          currency?: string
+          id?: string
+          include_in_net_worth?: boolean
+          kind?: string
+          name: string
+          notes?: string | null
+          purchase_date?: string | null
+          purchase_price?: number | null
+          updated_at?: string
+          user_id: string
+          value?: number
+        }
+        Update: {
+          created_at?: string
+          currency?: string
+          id?: string
+          include_in_net_worth?: boolean
+          kind?: string
+          name?: string
+          notes?: string | null
+          purchase_date?: string | null
+          purchase_price?: number | null
+          updated_at?: string
+          user_id?: string
+          value?: number
+        }
+        Relationships: []
+      }
       budget_alert_log: {
         Row: {
           budget_id: string
@@ -260,6 +306,81 @@ export type Database = {
         }
         Relationships: []
       }
+      documents: {
+        Row: {
+          asset_id: string | null
+          created_at: string
+          debt_id: string | null
+          id: string
+          mime_type: string | null
+          name: string
+          notes: string | null
+          project_id: string | null
+          size_bytes: number | null
+          storage_path: string
+          transaction_id: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          asset_id?: string | null
+          created_at?: string
+          debt_id?: string | null
+          id?: string
+          mime_type?: string | null
+          name: string
+          notes?: string | null
+          project_id?: string | null
+          size_bytes?: number | null
+          storage_path: string
+          transaction_id?: string | null
+          user_id: string
+        }
+        Update: {
+          asset_id?: string | null
+          created_at?: string
+          debt_id?: string | null
+          id?: string
+          mime_type?: string | null
+          name?: string
+          notes?: string | null
+          project_id?: string | null
+          size_bytes?: number | null
+          storage_path?: string
+          transaction_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "documents_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "documents_debt_id_fkey"
+            columns: ["debt_id"]
+            isOneToOne: false
+            referencedRelation: "debts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "documents_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "documents_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: false
+            referencedRelation: "transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       draft_reminder_settings: {
         Row: {
           auto_post: boolean
@@ -300,6 +421,22 @@ export type Database = {
           timezone?: string
           updated_at?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      exchange_rate_history: {
+        Row: {
+          day: string
+          ils_lkr: number
+        }
+        ComputedFields: never
+        Insert: {
+          day: string
+          ils_lkr: number
+        }
+        Update: {
+          day?: string
+          ils_lkr?: number
         }
         Relationships: []
       }
@@ -1257,6 +1394,28 @@ export type Database = {
           },
         ]
       }
+      spending_alert_log: {
+        Row: {
+          category: string
+          sent_at: string
+          user_id: string
+          week_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          category: string
+          sent_at?: string
+          user_id: string
+          week_start: string
+        }
+        Update: {
+          category?: string
+          sent_at?: string
+          user_id?: string
+          week_start?: string
+        }
+        Relationships: []
+      }
       telegram_sessions: {
         Row: {
           chat_id: number
@@ -1486,6 +1645,54 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      user_settings: {
+        Row: {
+          backup_weekly: boolean
+          rate_alert_enabled: boolean
+          rate_alert_last_sent: string | null
+          rate_alert_target: number | null
+          roundup_enabled: boolean
+          roundup_goal_id: string | null
+          roundup_step: number
+          spending_alerts_enabled: boolean
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          backup_weekly?: boolean
+          rate_alert_enabled?: boolean
+          rate_alert_last_sent?: string | null
+          rate_alert_target?: number | null
+          roundup_enabled?: boolean
+          roundup_goal_id?: string | null
+          roundup_step?: number
+          spending_alerts_enabled?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          backup_weekly?: boolean
+          rate_alert_enabled?: boolean
+          rate_alert_last_sent?: string | null
+          rate_alert_target?: number | null
+          roundup_enabled?: boolean
+          roundup_goal_id?: string | null
+          roundup_step?: number
+          spending_alerts_enabled?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_settings_roundup_goal_id_fkey"
+            columns: ["roundup_goal_id"]
+            isOneToOne: false
+            referencedRelation: "savings_goals"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {

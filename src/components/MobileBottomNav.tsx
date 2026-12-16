@@ -26,6 +26,9 @@ import {
   PiggyBank,
   CalendarCheck,
   Hammer,
+  Building2,
+  FolderLock,
+  Sparkles,
   Send,
   Inbox,
 } from "lucide-react";
@@ -48,6 +51,7 @@ const moreGroups = [
       { title: "Payday plan", url: "/payday", icon: CalendarCheck },
       { title: "Projects", url: "/projects", icon: Hammer },
       { title: "Money sent home", url: "/remittances", icon: Send },
+      { title: "Year in review", url: "/review", icon: Sparkles },
       { title: "Family requests", url: "/requests", icon: Inbox },
     ],
   },
@@ -55,7 +59,9 @@ const moreGroups = [
     label: "Growth & Goals",
     items: [
       { title: "Investments", url: "/investments", icon: TrendingUp },
+      { title: "Property & assets", url: "/assets", icon: Building2 },
       { title: "Savings Goals", url: "/savings-goals", icon: PiggyBank },
+      { title: "Documents", url: "/documents", icon: FolderLock },
       { title: "Recurring", url: "/recurring", icon: RefreshCw },
       { title: "Trips", url: "/trips", icon: Plane },
     ],

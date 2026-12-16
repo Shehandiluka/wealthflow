@@ -1,15 +1,17 @@
 import { motion } from "framer-motion";
-import { TrendingUp, Wallet, Landmark, CreditCard, Loader2, RefreshCw } from "lucide-react";
+import { TrendingUp, Wallet, Landmark, CreditCard, Loader2, RefreshCw, Home } from "lucide-react";
 import { formatCurrency, Currency } from "@/lib/data";
 import { useAccounts } from "@/hooks/useAccounts";
 import { useInvestments } from "@/hooks/useInvestments";
 import { useDebts } from "@/hooks/useDebts";
+import { useAssets } from "@/hooks/useAssets";
 import { useConvertToBase, useExchangeRates } from "@/hooks/useExchangeRates";
 
 export function NetWorthWidget() {
   const { data: accounts = [], isLoading: loadingAccounts } = useAccounts();
   const { data: investments = [], isLoading: loadingInvestments } = useInvestments();
   const { data: debts = [], isLoading: loadingDebts } = useDebts();
+  const { data: assets = [] } = useAssets();
   const convertToBase = useConvertToBase();
 
   const loading = loadingAccounts || loadingInvestments || loadingDebts;
@@ -32,11 +34,16 @@ export function NetWorthWidget() {
       .reduce((sum, a) => sum + convertToBase(a.balance, a.currency as Currency), 0)
   );
 
-  const netWorth = totalCash + totalInvestments - totalDebts - creditCardDebt;
+  const totalAssets = assets
+    .filter((a) => a.include_in_net_worth)
+    .reduce((sum, a) => sum + convertToBase(Number(a.value), a.currency as Currency), 0);
+
+  const netWorth = totalCash + totalInvestments + totalAssets - totalDebts - creditCardDebt;
 
   const items = [
     { label: "Cash & Bank", value: totalCash, icon: Wallet, positive: true },
     { label: "Investments", value: totalInvestments, icon: Landmark, positive: true },
+    ...(totalAssets > 0 ? [{ label: "Property", value: totalAssets, icon: Home, positive: true }] : []),
     { label: "Debts", value: totalDebts + creditCardDebt, icon: CreditCard, positive: false },
   ];
 
@@ -67,7 +74,7 @@ export function NetWorthWidget() {
         {formatCurrency(netWorth)}
       </p>
 
-      <div className="grid grid-cols-3 gap-3 mt-5">
+      <div className={`grid ${items.length > 3 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"} gap-3 mt-5`}>
         {items.map((item) => (
           <div key={item.label} className="text-center">
             <div className="flex items-center justify-center mb-1.5">

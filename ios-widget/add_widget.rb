@@ -9,7 +9,7 @@ app = project.targets.find { |t| t.name == 'App' } or abort('App target not foun
 # 1. App target: WidgetBridge plugin, the view controller that registers it,
 #    and the shared App Group helper.
 app_group = project.main_group.find_subpath('App', false) or abort('App group not found')
-%w[WidgetBridgePlugin.swift MainViewController.swift Shared.swift].each do |name|
+(Dir.children('App').grep(/\.swift\z/) & (Dir.children('../../ios-widget/App') + %w[Shared.swift QuickAdd.swift])).sort.each do |name|
   next if app_group.files.any? { |f| f.path == name }
   app.add_file_references([app_group.new_reference(name)])
 end
@@ -21,6 +21,7 @@ group = project.main_group.new_group('WealthFlowWidget', 'WealthFlowWidget')
 widget.add_file_references([
   group.new_reference('WealthFlowWidget.swift'),
   group.new_reference('Shared.swift'),
+  group.new_reference('QuickAdd.swift'),
 ])
 group.new_reference('Info.plist')
 group.new_reference('WealthFlowWidget.entitlements')
