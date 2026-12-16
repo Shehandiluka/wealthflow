@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect, useCallback } from "react";
 import { motion } from "framer-motion";
 import { Link, useSearchParams } from "react-router-dom";
 import { useSmsImports } from "@/hooks/useSmsImports";
-import { ArrowDownLeft, ArrowUpRight, ArrowRightLeft, Plus, Search, Loader2, Download, Pencil, ChevronDown, ChevronUp, Inbox, ShoppingCart, Clock } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, ArrowRightLeft, Plus, Search, Loader2, Download, Pencil, ChevronDown, Inbox, ShoppingCart, Clock } from "lucide-react";
 
 import { formatCurrency, Currency, CURRENCY_SYMBOLS } from "@/lib/data";
 import { Button } from "@/components/ui/button";
@@ -87,7 +87,6 @@ const TransactionsPage = () => {
   const [crossCurrencyMode, setCrossCurrencyMode] = useState<"rate" | "amount">("amount");
   const [hasServiceCharge, setHasServiceCharge] = useState(false);
   const [serviceChargeAmount, setServiceChargeAmount] = useState("");
-  const [showMoreOptions, setShowMoreOptions] = useState(false);
 
   const fromAccount = accounts.find(a => a.id === txAccountId);
   const toAccount = accounts.find(a => a.id === txToAccountId);
@@ -256,7 +255,7 @@ const TransactionsPage = () => {
 
       setAddOpen(false);
       setTxAmount(""); setTxDescription(""); setTxExchangeRate(""); setTxTransferCharge(""); setTxReceivedAmount("");
-      setHasServiceCharge(false); setServiceChargeAmount(""); setShowMoreOptions(false);
+      setHasServiceCharge(false); setServiceChargeAmount("");
       toast({ title: "Transaction added!" });
       checkBudgetAlert(txType === "transfer" ? "Transfer" : txCategory, txType);
     } catch (error) {
@@ -480,17 +479,7 @@ const TransactionsPage = () => {
                   </div>
                 )}
 
-                {/* More Options — collapsible */}
-                <button
-                  type="button"
-                  onClick={() => setShowMoreOptions(!showMoreOptions)}
-                  className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors w-full"
-                >
-                  {showMoreOptions ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                  More options
-                </button>
-
-                {showMoreOptions && (
+                {/* Extra details — always shown */}
                   <div className="space-y-4 rounded-lg bg-muted/30 p-3">
                     <div className="space-y-1.5">
                       <Label>Description</Label>
@@ -544,7 +533,6 @@ const TransactionsPage = () => {
                       </div>
                     )}
                   </div>
-                )}
 
                 <Button type="submit" className="w-full" disabled={createTransaction.isPending}>
                   {createTransaction.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
