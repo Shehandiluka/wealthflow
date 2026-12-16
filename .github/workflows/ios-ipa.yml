@@ -77,7 +77,12 @@ jobs:
           xcodebuild $SRC -scheme App -configuration Release -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/App.xcarchive" archive \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -40
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > "$RUNNER_TEMP/build.log" 2>&1 || {
+              # Show the real compiler errors, not just the last lines.
+              grep -E "error:|\*\* ARCHIVE FAILED" "$RUNNER_TEMP/build.log" | sort -u | head -60
+              exit 1
+            }
+          tail -5 "$RUNNER_TEMP/build.log"
 
       - name: Package IPA
         run: |
