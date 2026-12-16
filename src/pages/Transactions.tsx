@@ -1,6 +1,6 @@
 import type { TablesInsert } from "@/integrations/supabase/types";
 import { toLocalISODate, errorMessage } from "@/lib/utils";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { motion } from "framer-motion";
 import { Link, useSearchParams } from "react-router-dom";
 import { useSmsImports } from "@/hooks/useSmsImports";
@@ -61,6 +61,11 @@ const TransactionsPage = () => {
   const [search, setSearch] = useState("");
   const [visible, setVisible] = useState(PAGE);
   const [addOpen, setAddOpen] = useState(false);
+  // Open the number pad straight away, without iOS sliding the whole page up
+  // to "show" the field (that pushed the sheet off the top of the screen).
+  const focusAmount = useCallback((el: HTMLInputElement | null) => {
+    el?.focus({ preventScroll: true });
+  }, []);
   const [showPending, setShowPending] = useState(false);
   const [editTx, setEditTx] = useState<Transaction | null>(null);
   const [editOpen, setEditOpen] = useState(false);
@@ -341,7 +346,7 @@ const TransactionsPage = () => {
                       required
                       min="0.01"
                       step="0.01"
-                      autoFocus
+                      ref={focusAmount}
                       className="w-full max-w-[220px] bg-transparent border-0 outline-none text-center text-4xl font-bold tracking-tight placeholder:text-muted-foreground/40 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                     />
                   </div>

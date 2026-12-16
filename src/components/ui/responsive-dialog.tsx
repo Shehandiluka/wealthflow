@@ -33,7 +33,7 @@ function ResponsiveDialogContent({ children, className }: { children: React.Reac
     return (
       <DrawerContent className={className}>
         {/* Scrolls inside the sheet; the form's main button stays pinned at the bottom (see .sheet-scroll in index.css). */}
-        <div className="sheet-scroll max-h-[85dvh] overflow-y-auto overscroll-contain px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
+        <div className="sheet-scroll max-h-[min(85dvh,calc(var(--vvh,100dvh)-env(safe-area-inset-top,0px)-1.5rem))] overflow-y-auto overscroll-contain px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
           {children}
         </div>
       </DrawerContent>

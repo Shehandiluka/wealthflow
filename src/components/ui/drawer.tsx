@@ -3,8 +3,10 @@ import { Drawer as DrawerPrimitive } from "vaul";
 
 import { cn } from "@/lib/utils";
 
+// repositionInputs is off: our own --kb offset (lib/keyboardInset) keeps the sheet
+// above the keyboard; letting vaul move it too pushed it off the top of the screen.
 const Drawer = ({ shouldScaleBackground = true, ...props }: React.ComponentProps<typeof DrawerPrimitive.Root>) => (
-  <DrawerPrimitive.Root shouldScaleBackground={shouldScaleBackground} {...props} />
+  <DrawerPrimitive.Root shouldScaleBackground={shouldScaleBackground} repositionInputs={false} {...props} />
 );
 Drawer.displayName = "Drawer";
 
@@ -31,7 +33,7 @@ const DrawerContent = React.forwardRef<
     <DrawerPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed inset-x-0 bottom-0 z-50 mt-24 flex h-auto flex-col rounded-t-2xl border bg-background",
+        "fixed inset-x-0 bottom-[var(--kb,0px)] z-50 mt-24 flex h-auto flex-col rounded-t-2xl border bg-background transition-[bottom] duration-150",
         className,
       )}
       {...props}
