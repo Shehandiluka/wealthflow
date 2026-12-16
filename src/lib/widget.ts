@@ -17,6 +17,27 @@ export interface WidgetSnapshot {
   nextBill: { name: string; due: string; amount: number; currency: string } | null;
   /** The widget's one-tap buttons: your most repeated expenses. */
   presets: WidgetPreset[];
+  /** Show amounts as ••••• on the home screen until the eye button is tapped. */
+  hideAmounts: boolean;
+}
+
+const HIDE_KEY = "wf-widget-hide";
+export const WIDGET_PREF_EVENT = "wf-widget-pref";
+/** Hidden unless turned off: a home screen is easy for others to see. */
+export function widgetHidesAmounts() {
+  try {
+    return localStorage.getItem(HIDE_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+export function setWidgetHidesAmounts(hide: boolean) {
+  try {
+    localStorage.setItem(HIDE_KEY, hide ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+  window.dispatchEvent(new Event(WIDGET_PREF_EVENT));
 }
 
 export interface WidgetPreset { label: string; amount: number; category: string; accountId: string | null; currency: string }
@@ -59,6 +80,7 @@ export function buildWidgetSnapshot(now: Date, accounts: SAccount[], txs: STx[],
     .sort((a, b) => a.next_due.localeCompare(b.next_due))[0];
 
   return {
+    hideAmounts: widgetHidesAmounts(),
     presets: buildPresets(now, txs, cur),
     updatedAt: now.toISOString(),
     totals: byCurrency(totals),

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Sparkles, Fingerprint, PiggyBank, BellRing, Archive, Mic } from "lucide-react";
+import { Sparkles, Fingerprint, PiggyBank, BellRing, Archive, Mic, EyeOff } from "lucide-react";
+import { setWidgetHidesAmounts, widgetHidesAmounts } from "@/lib/widget";
 import { Capacitor } from "@capacitor/core";
 import { useAuth } from "@/contexts/AuthContext";
 import { useUserSettings, useSaveUserSettings } from "@/hooks/useUserSettings";
@@ -33,6 +34,7 @@ export function SmartSettings() {
   const [bio, setBio] = useState<"faceId" | "touchId" | null>(null);
   const [bioOn, setBioOn] = useState(false);
   const native = Capacitor.isNativePlatform();
+  const [hideWidget, setHideWidget] = useState(widgetHidesAmounts);
 
   useEffect(() => {
     void biometricType().then(setBio);
@@ -103,6 +105,12 @@ export function SmartSettings() {
       <Row icon={Archive} title="Weekly backup to Telegram" hint="Every Sunday: a full backup file and a CSV of your transactions.">
         <Switch checked={s?.backup_weekly ?? true} onCheckedChange={(v) => save.mutate({ backup_weekly: v })} />
       </Row>
+
+      {native && (
+        <Row icon={EyeOff} title="Hide amounts on the widget" hint="The home screen shows ••••• — tap the eye on the widget to see them for 30 seconds.">
+          <Switch checked={hideWidget} onCheckedChange={(v) => { setHideWidget(v); setWidgetHidesAmounts(v); }} />
+        </Row>
+      )}
 
       {native && (
         <Row icon={Mic} title="Siri" hint={'Say "Hey Siri, add expense in WealthFlow", then e.g. "50 shekel food". It saves straight away.'}>

@@ -15,6 +15,14 @@ enum Fmt {
         }
     }
 
+    static func money(_ amount: Double, _ currency: String, hide: Bool) -> String {
+        hide ? symbol(currency) + " •••••" : money(amount, currency)
+    }
+
+    static func list(_ m: [Money], hide: Bool) -> String {
+        hide ? (m.isEmpty ? "•••" : m.prefix(2).map { symbol($0.currency) + " •••" }.joined(separator: " · ")) : list(m)
+    }
+
     static func money(_ amount: Double, _ currency: String) -> String {
         let f = NumberFormatter()
         f.numberStyle = .decimal
@@ -51,20 +59,45 @@ let addURL = URL(string: "wealthflow://add")!
 struct Entry: TimelineEntry {
     let date: Date
     let snapshot: Snapshot?
+    /// Amounts show as ••••• unless the 👁 button was tapped a moment ago.
+    var hide: Bool = false
+}
+
+/// Privacy: amounts are hidden on the widget unless turned off in the app,
+/// and the eye button shows them for 30 seconds.
+enum Reveal {
+    static let key = "wf.widget.revealUntil"
+    static let seconds: TimeInterval = 30
+    static var until: Date? {
+        guard let t = WFShared.defaults?.object(forKey: key) as? Double else { return nil }
+        let d = Date(timeIntervalSince1970: t)
+        return d > Date() ? d : nil
+    }
 }
 
 struct Provider: TimelineProvider {
-    func placeholder(in context: Context) -> Entry { Entry(date: Date(), snapshot: .sample) }
+    func placeholder(in context: Context) -> Entry { Entry(date: Date(), snapshot: .sample, hide: true) }
 
     func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
-        completion(Entry(date: Date(), snapshot: context.isPreview ? (Snapshot.load() ?? .sample) : Snapshot.load()))
+        let snap = context.isPreview ? (Snapshot.load() ?? .sample) : Snapshot.load()
+        completion(Entry(date: Date(), snapshot: snap, hide: (snap?.hideAmounts ?? true) && Reveal.until == nil))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
         // The app pushes fresh numbers whenever they change; this refresh only
         // rolls "Today" over after midnight.
         let next = Calendar.current.date(byAdding: .hour, value: 1, to: Date()) ?? Date().addingTimeInterval(3600)
-        completion(Timeline(entries: [Entry(date: Date(), snapshot: Snapshot.load())], policy: .after(next)))
+        let snap = Snapshot.load()
+        let wantsHide = snap?.hideAmounts ?? true
+        if wantsHide, let until = Reveal.until {
+            // Shown now, hidden again when the 30 seconds are up.
+            completion(Timeline(entries: [
+                Entry(date: Date(), snapshot: snap, hide: false),
+                Entry(date: until, snapshot: snap, hide: true),
+            ], policy: .after(next)))
+        } else {
+            completion(Timeline(entries: [Entry(date: Date(), snapshot: snap, hide: wantsHide)], policy: .after(next)))
+        }
     }
 }
 
@@ -78,6 +111,26 @@ struct AddButton: View {
                 .foregroundColor(bg)
                 .frame(width: 30, height: 30)
                 .background(Circle().fill(brand))
+        }
+    }
+}
+
+/// 👁 shows the amounts for 30 seconds (iOS 17+); on older iOS amounts stay hidden.
+struct EyeButton: View {
+    let hidden: Bool
+    let show: Bool
+    var icon: some View {
+        Image(systemName: hidden ? "eye" : "eye.slash")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundColor(.white.opacity(0.75))
+            .frame(width: 26, height: 22)
+            .background(Capsule().fill(Color.white.opacity(0.1)))
+    }
+    var body: some View {
+        if show {
+            if #available(iOSApplicationExtension 17.0, *) {
+                Button(intent: RevealAmountsIntent()) { icon }.buttonStyle(.plain)
+            }
         }
     }
 }
@@ -107,12 +160,13 @@ struct EmptyView2: View {
 
 struct SmallView: View {
     let s: Snapshot
+    let hide: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            HStack { Header(); Spacer() }
+            HStack { Header(); Spacer(); EyeButton(hidden: hide, show: s.hideAmounts ?? true) }
             Spacer(minLength: 2)
             ForEach(s.totals.prefix(2), id: \.self) { m in
-                Text(Fmt.money(m.amount, m.currency))
+                Text(Fmt.money(m.amount, m.currency, hide: hide))
                     .font(.system(size: s.totals.count > 1 ? 17 : 21, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
                     .lineLimit(1).minimumScaleFactor(0.5)
@@ -121,7 +175,7 @@ struct SmallView: View {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Spent today").font(.system(size: 10)).foregroundColor(.white.opacity(0.6))
-                    Text(Fmt.list(s.today)).font(.system(size: 12, weight: .semibold))
+                    Text(Fmt.list(s.today, hide: hide)).font(.system(size: 12, weight: .semibold))
                         .foregroundColor(Color(red: 1, green: 0.55, blue: 0.5))
                         .lineLimit(1).minimumScaleFactor(0.6)
                 }
@@ -134,21 +188,22 @@ struct SmallView: View {
 
 struct MediumView: View {
     let s: Snapshot
+    let hide: Bool
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
-                Header()
+                HStack { Header(); Spacer(); EyeButton(hidden: hide, show: s.hideAmounts ?? true) }
                 Spacer(minLength: 2)
                 ForEach(s.totals.prefix(2), id: \.self) { m in
-                    Text(Fmt.money(m.amount, m.currency))
+                    Text(Fmt.money(m.amount, m.currency, hide: hide))
                         .font(.system(size: 19, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
                         .lineLimit(1).minimumScaleFactor(0.5)
                 }
                 Spacer(minLength: 2)
-                Text("Today  " + Fmt.list(s.today)).font(.system(size: 11, weight: .medium))
+                Text("Today  " + Fmt.list(s.today, hide: hide)).font(.system(size: 11, weight: .medium))
                     .foregroundColor(Color(red: 1, green: 0.55, blue: 0.5)).lineLimit(1).minimumScaleFactor(0.6)
-                Text("Month  " + Fmt.list(s.month)).font(.system(size: 11))
+                Text("Month  " + Fmt.list(s.month, hide: hide)).font(.system(size: 11))
                     .foregroundColor(.white.opacity(0.7)).lineLimit(1).minimumScaleFactor(0.6)
             }
             VStack(alignment: .leading, spacing: 4) {
@@ -156,7 +211,7 @@ struct MediumView: View {
                     HStack {
                         Text(w.name).font(.system(size: 11)).foregroundColor(.white.opacity(0.7)).lineLimit(1)
                         Spacer(minLength: 4)
-                        Text(Fmt.money(w.balance, w.currency)).font(.system(size: 11, weight: .semibold))
+                        Text(Fmt.money(w.balance, w.currency, hide: hide)).font(.system(size: 11, weight: .semibold))
                             .foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.6)
                     }
                 }
@@ -165,7 +220,7 @@ struct MediumView: View {
                     if let b = s.nextBill {
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Next bill · " + Fmt.day(b.due)).font(.system(size: 10)).foregroundColor(brand)
-                            Text(b.name + " " + Fmt.money(b.amount, b.currency))
+                            Text(b.name + " " + Fmt.money(b.amount, b.currency, hide: hide))
                                 .font(.system(size: 11, weight: .medium)).foregroundColor(.white)
                                 .lineLimit(1).minimumScaleFactor(0.6)
                         }
@@ -181,12 +236,13 @@ struct MediumView: View {
 @available(iOSApplicationExtension 16.0, *)
 struct LockRectView: View {
     let s: Snapshot?
+    let hide: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text("WealthFlow").font(.system(size: 12, weight: .semibold))
             if let s = s {
-                Text("Today " + Fmt.list(s.today)).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.6)
-                Text("Month " + Fmt.list(s.month)).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.6)
+                Text("Today " + Fmt.list(s.today, hide: hide)).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.6)
+                Text("Month " + Fmt.list(s.month, hide: hide)).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.6)
             } else {
                 Text("Open the app once").font(.system(size: 12))
             }
@@ -221,9 +277,9 @@ struct WidgetView: View {
     @ViewBuilder var homeContent: some View {
         if let s = entry.snapshot {
             if family == .systemMedium {
-                MediumView(s: s)
+                MediumView(s: s, hide: entry.hide)
             } else {
-                SmallView(s: s)
+                SmallView(s: s, hide: entry.hide)
             }
         } else {
             EmptyView2()
@@ -233,7 +289,7 @@ struct WidgetView: View {
     @ViewBuilder var lockContent: some View {
         if #available(iOSApplicationExtension 16.0, *) {
             if accessoryKind == 1 {
-                LockRectView(s: entry.snapshot)
+                LockRectView(s: entry.snapshot, hide: entry.hide)
             } else {
                 LockCircleView()
             }

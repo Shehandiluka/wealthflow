@@ -1,11 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
 import { App as CapApp } from "@capacitor/app";
 import { useAccounts } from "@/hooks/useAccounts";
 import { useTransactions } from "@/hooks/useTransactions";
 import { useRecurringTransactions } from "@/hooks/useRecurring";
-import { buildWidgetSnapshot, hasQuickAddKey, pushWidgetSnapshot, setQuickAddKey, type WidgetPreset } from "@/lib/widget";
+import { buildWidgetSnapshot, hasQuickAddKey, pushWidgetSnapshot, setQuickAddKey, WIDGET_PREF_EVENT, type WidgetPreset } from "@/lib/widget";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -49,6 +49,13 @@ export function NativeBridge() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const presets = useRef<WidgetPreset[]>([]);
+  // Re-send the snapshot when the "hide amounts" choice changes.
+  const [prefTick, setPrefTick] = useState(0);
+  useEffect(() => {
+    const on = () => setPrefTick((n) => n + 1);
+    window.addEventListener(WIDGET_PREF_EVENT, on);
+    return () => window.removeEventListener(WIDGET_PREF_EVENT, on);
+  }, []);
   const { data: accounts } = useAccounts();
   const { data: txs } = useTransactions();
   const { data: bills } = useRecurringTransactions();
@@ -91,7 +98,7 @@ export function NativeBridge() {
     );
     presets.current = snap.presets;
     void pushWidgetSnapshot(snap);
-  }, [accounts, txs, bills]);
+  }, [accounts, txs, bills, prefTick]);
 
   return null;
 }

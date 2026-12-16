@@ -55,6 +55,8 @@ struct Snapshot: Codable {
     let wallets: [Wallet]
     let nextBill: Bill?
     let presets: [Preset]?
+    /// Show amounts as ••••• until the eye button is tapped (set in the app).
+    let hideAmounts: Bool?
 
     static func load() -> Snapshot? {
         guard let json = WFShared.defaults?.string(forKey: WFShared.snapshotKey),
@@ -72,7 +74,8 @@ struct Snapshot: Codable {
         presets: [
             Preset(label: "Food", amount: 50, category: "Food", accountId: nil, currency: "ILS"),
             Preset(label: "Bus", amount: 6, category: "Transport", accountId: nil, currency: "ILS"),
-        ]
+        ],
+        hideAmounts: true
     )
 }
 
