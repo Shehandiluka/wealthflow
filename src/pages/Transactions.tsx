@@ -4,7 +4,8 @@ import { useState, useMemo, useEffect, useCallback } from "react";
 import { motion } from "framer-motion";
 import { Link, useSearchParams } from "react-router-dom";
 import { useSmsImports } from "@/hooks/useSmsImports";
-import { ArrowDownLeft, ArrowUpRight, ArrowRightLeft, Plus, Search, Loader2, Download, Pencil, ChevronDown, Inbox, ShoppingCart, Clock } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, ArrowRightLeft, Plus, Search, Loader2, Download, Pencil, ChevronDown, ChevronLeft, Inbox, ShoppingCart, Clock } from "lucide-react";
+import { DateField } from "@/components/ui/date-field";
 
 import { formatCurrency, Currency, CURRENCY_SYMBOLS } from "@/lib/data";
 import { Button } from "@/components/ui/button";
@@ -61,6 +62,9 @@ const TransactionsPage = () => {
   const [search, setSearch] = useState("");
   const [visible, setVisible] = useState(PAGE);
   const [addOpen, setAddOpen] = useState(false);
+  // The add form goes one card at a time: amount → wallet → category → details.
+  type Step = "amount" | "account" | "category" | "details";
+  const [step, setStep] = useState<Step>("amount");
   // Open the number pad straight away, without iOS sliding the whole page up
   // to "show" the field (that pushed the sheet off the top of the screen).
   const focusAmount = useCallback((el: HTMLInputElement | null) => {
@@ -120,9 +124,18 @@ const TransactionsPage = () => {
 
 
   // Auto-set account when dialog opens and no account selected
+  const steps: Step[] = txType === "transfer" ? ["amount", "account", "details"] : ["amount", "account", "category", "details"];
+  const stepIndex = Math.max(0, steps.indexOf(step));
+  const nextStep = () => setStep(steps[Math.min(stepIndex + 1, steps.length - 1)]);
+
   const handleDialogOpen = (open: boolean) => {
     setAddOpen(open);
     if (open) {
+      // Always start fresh: no amount left over from an entry you closed.
+      setStep("amount");
+      setTxAmount(""); setTxDescription(""); setTxExchangeRate(""); setTxTransferCharge(""); setTxReceivedAmount("");
+      setHasServiceCharge(false); setServiceChargeAmount("");
+      setTxDate(toLocalISODate(new Date()));
       if (!txAccountId && smartDefaults.accountId) setTxAccountId(smartDefaults.accountId);
       if (txCategory === "Food" && smartDefaults.category !== "Food") setTxCategory(smartDefaults.category);
     }
@@ -139,6 +152,7 @@ const TransactionsPage = () => {
     if (amt) setTxAmount(amt);
     if (cat) setTxCategory(cat);
     if (acc) setTxAccountId(acc);
+    if (amt) setStep("details");
     setSearchParams((p) => { ["add", "amount", "category", "account"].forEach((k) => p.delete(k)); return p; }, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addParam, isLoading]);
@@ -198,6 +212,10 @@ const TransactionsPage = () => {
 
   const handleAddTransaction = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (step !== "details") {
+      if (step === "amount" && parseFloat(txAmount) > 0) nextStep();
+      return;
+    }
     const amount = parseFloat(txAmount);
     if (!amount || amount <= 0) {
       toast({ title: "Enter an amount greater than 0", variant: "destructive" });
@@ -323,6 +341,25 @@ const TransactionsPage = () => {
             <ResponsiveDialogContent className="glass-card border-glass-border">
               <ResponsiveDialogHeader><ResponsiveDialogTitle>Add Transaction</ResponsiveDialogTitle></ResponsiveDialogHeader>
               <form onSubmit={handleAddTransaction} className="space-y-5">
+                {/* Step dots + back: amount → account → category → details */}
+                <div className="flex items-center justify-between -mt-1">
+                  <button
+                    type="button"
+                    onClick={() => setStep(stepIndex > 0 ? steps[stepIndex - 1] : step)}
+                    className={`h-9 px-2 -ml-2 flex items-center gap-1 text-sm text-muted-foreground ${stepIndex === 0 ? "invisible" : ""}`}
+                  >
+                    <ChevronLeft className="h-4 w-4" /> Back
+                  </button>
+                  <div className="flex gap-1.5">
+                    {steps.map((st, i) => (
+                      <span key={st} className={`h-1.5 rounded-full transition-all ${i === stepIndex ? "w-6 bg-primary" : i < stepIndex ? "w-1.5 bg-primary/60" : "w-1.5 bg-muted-foreground/30"}`} />
+                    ))}
+                  </div>
+                  <span className="w-14 text-right text-[11px] text-muted-foreground">{stepIndex + 1}/{steps.length}</span>
+                </div>
+
+                {step === "amount" && (
+                  <>
                 {/* Type */}
                 <ToggleSelect
                   value={txType}
@@ -377,62 +414,58 @@ const TransactionsPage = () => {
                   </div>
                 </div>
 
-                {/* Category — tap chips first, dropdown for the rest */}
-                {txType !== "transfer" && (
-                  <div className="space-y-2">
-                    <Label className="text-xs tracking-normal text-muted-foreground">Category</Label>
-                    {quickCategories.length > 0 && (
-                      <ToggleSelect
-                        value={txCategory}
-                        onValueChange={setTxCategory}
-                        options={quickCategories.map(c => ({ value: c, label: c }))}
-                      />
-                    )}
-                    <CategorySelect value={txCategory} onValueChange={setTxCategory} kind={txType === "income" ? "income" : "expense"} />
-                  </div>
+                    <Button type="button" className="w-full h-12 text-base" disabled={!(parseFloat(txAmount) > 0)} onClick={nextStep}>
+                      Next
+                    </Button>
+                  </>
                 )}
 
-                {/* Account — chips when few, dropdown when many */}
-                <div className="space-y-2">
-                  <Label className="text-xs tracking-normal text-muted-foreground">{txType === "transfer" ? "From Account" : "Account"}</Label>
-                  {accounts.length === 0 ? (
-                    <p className="text-xs text-muted-foreground bg-secondary rounded-md p-2.5">
-                      No accounts yet — a "Cash" account will be created automatically.
-                    </p>
-                  ) : accounts.length <= 6 ? (
-                    <ToggleSelect
-                      value={txAccountId}
-                      onValueChange={setTxAccountId}
-                      options={accounts.map(a => ({ value: a.id, label: `${a.name} · ${a.currency}` }))}
-                    />
-                  ) : (
-                    <Select value={txAccountId} onValueChange={setTxAccountId}>
-                      <SelectTrigger className="bg-secondary"><SelectValue placeholder="Select account" /></SelectTrigger>
-                      <SelectContent>
-                        {accounts.map(a => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  )}
-                </div>
-                {txType === "transfer" && (
-                  <div className="space-y-2">
-                    <Label className="text-xs tracking-normal text-muted-foreground">To Account</Label>
-                    {accounts.filter(a => a.id !== txAccountId).length <= 6 ? (
-                      <ToggleSelect
-                        value={txToAccountId}
-                        onValueChange={setTxToAccountId}
-                        options={accounts.filter(a => a.id !== txAccountId).map(a => ({ value: a.id, label: `${a.name} · ${a.currency}` }))}
-                      />
-                    ) : (
-                      <Select value={txToAccountId} onValueChange={setTxToAccountId}>
-                        <SelectTrigger className="bg-secondary"><SelectValue placeholder="Select account" /></SelectTrigger>
-                        <SelectContent>
-                          {accounts.filter(a => a.id !== txAccountId).map(a => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
+                {step === "account" && (
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <Label className="text-xs tracking-normal text-muted-foreground">{txType === "transfer" ? "From which wallet?" : txType === "income" ? "Into which wallet?" : "Paid from which wallet?"}</Label>
+                      {accounts.length === 0 ? (
+                        <p className="text-xs text-muted-foreground bg-secondary rounded-md p-2.5">
+                          No accounts yet — a "Cash" account will be created automatically.
+                        </p>
+                      ) : (
+                        <div className="grid grid-cols-2 gap-2">
+                          {accounts.map(a => (
+                            <button
+                              key={a.id}
+                              type="button"
+                              onClick={() => {
+                                setTxAccountId(a.id);
+                                if (txToAccountId === a.id) setTxToAccountId("");
+                                if (txType !== "transfer") setStep(txType === "income" || txType === "expense" ? "category" : "details");
+                              }}
+                              className={`rounded-xl border p-3 text-left transition-colors ${txAccountId === a.id ? "border-primary bg-primary/10" : "border-border bg-secondary/60"}`}
+                            >
+                              <span className="block text-sm font-medium truncate">{a.name}</span>
+                              <span className="block text-[11px] text-muted-foreground font-mono">{formatCurrency(Number(a.balance), a.currency as Currency)}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    {txType === "transfer" && txAccountId && (
+                      <div className="space-y-2">
+                        <Label className="text-xs tracking-normal text-muted-foreground">To which wallet?</Label>
+                        <div className="grid grid-cols-2 gap-2">
+                          {accounts.filter(a => a.id !== txAccountId).map(a => (
+                            <button
+                              key={a.id}
+                              type="button"
+                              onClick={() => setTxToAccountId(a.id)}
+                              className={`rounded-xl border p-3 text-left transition-colors ${txToAccountId === a.id ? "border-primary bg-primary/10" : "border-border bg-secondary/60"}`}
+                            >
+                              <span className="block text-sm font-medium truncate">{a.name}</span>
+                              <span className="block text-[11px] text-muted-foreground font-mono">{formatCurrency(Number(a.balance), a.currency as Currency)}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     )}
-                  </div>
-                )}
                 {isCrossCurrency && (
                   <div className="rounded-lg bg-muted/50 p-3 space-y-3">
                     <div className="flex items-center justify-between">
@@ -484,6 +517,55 @@ const TransactionsPage = () => {
                   </div>
                 )}
 
+                    {txType === "transfer" && (
+                      <Button type="button" className="w-full h-12 text-base" disabled={!txAccountId || !txToAccountId} onClick={nextStep}>
+                        Next
+                      </Button>
+                    )}
+                  </div>
+                )}
+
+                {step === "category" && txType !== "transfer" && (
+                  <div className="space-y-3">
+                    <Label className="text-xs tracking-normal text-muted-foreground">What was it for?</Label>
+                    {quickCategories.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {quickCategories.map(c => (
+                          <button
+                            key={c}
+                            type="button"
+                            onClick={() => { setTxCategory(c); setStep("details"); }}
+                            className={`h-10 px-3.5 rounded-full border text-sm transition-colors ${txCategory === c ? "border-primary bg-primary/10 text-foreground" : "border-border bg-secondary/60 text-muted-foreground"}`}
+                          >
+                            {c}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <p className="text-[11px] text-muted-foreground pt-1">Or pick any category:</p>
+                    <CategorySelect value={txCategory} onValueChange={(v) => { setTxCategory(v); setStep("details"); }} kind={txType === "income" ? "income" : "expense"} />
+                  </div>
+                )}
+
+                {step === "details" && (
+                  <>
+                    {/* What you're about to save — tap a part to change it */}
+                    <div className="rounded-2xl bg-secondary/60 border border-glass-border divide-y divide-border text-sm">
+                      <button type="button" onClick={() => setStep("amount")} className="w-full flex items-center justify-between px-4 py-3">
+                        <span className="text-muted-foreground capitalize">{txType}</span>
+                        <span className="text-lg font-bold font-mono">{formatCurrency(parseFloat(txAmount) || 0, (fromAccount?.currency || "LKR") as Currency)}</span>
+                      </button>
+                      <button type="button" onClick={() => setStep("account")} className="w-full flex items-center justify-between px-4 py-3">
+                        <span className="text-muted-foreground">{txType === "transfer" ? "From → To" : "Wallet"}</span>
+                        <span className="font-medium truncate ml-3">{fromAccount?.name ?? "Cash"}{txType === "transfer" && toAccount ? ` → ${toAccount.name}` : ""}</span>
+                      </button>
+                      {txType !== "transfer" && (
+                        <button type="button" onClick={() => setStep("category")} className="w-full flex items-center justify-between px-4 py-3">
+                          <span className="text-muted-foreground">Category</span>
+                          <span className="font-medium truncate ml-3">{txCategory}</span>
+                        </button>
+                      )}
+                    </div>
                 {/* Extra details — always shown */}
                   <div className="space-y-4 rounded-lg bg-muted/30 p-3">
                     <div className="space-y-1.5">
@@ -492,7 +574,7 @@ const TransactionsPage = () => {
                     </div>
                     <div className="space-y-1.5">
                       <Label>Date</Label>
-                      <Input type="date" value={txDate} onChange={e => setTxDate(e.target.value)} className="bg-secondary" />
+                      <DateField value={txDate} onChange={setTxDate} />
                     </div>
                     {trips.length > 0 && (
                       <div className="space-y-1.5">
@@ -539,10 +621,13 @@ const TransactionsPage = () => {
                     )}
                   </div>
 
-                <Button type="submit" className="w-full" disabled={createTransaction.isPending}>
-                  {createTransaction.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                  Add Transaction
-                </Button>
+
+                    <Button type="submit" className="w-full h-12 text-base" disabled={createTransaction.isPending}>
+                      {createTransaction.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                      Save
+                    </Button>
+                  </>
+                )}
               </form>
             </ResponsiveDialogContent>
           </ResponsiveDialog>
@@ -554,8 +639,7 @@ const TransactionsPage = () => {
         lastUsedAccountId={smartDefaults.accountId}
         lastUsedCategory={smartDefaults.category}
         onOpenFull={() => {
-          if (!txAccountId && smartDefaults.accountId) setTxAccountId(smartDefaults.accountId);
-          setAddOpen(true);
+          handleDialogOpen(true);
         }}
       />
 
