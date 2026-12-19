@@ -5,5 +5,10 @@
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application"
-  }
+  },
+  // Own address on the Swift Labs domain; the old workers.dev link keeps working too.
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "wealthflow.swiftlabslk.com", "custom_domain": true }
+  ]
 }
