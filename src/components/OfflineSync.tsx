@@ -60,6 +60,14 @@ export function OfflineSync() {
     };
   }, [user?.id, sync]);
 
+  // Something was queued while the phone still looked online (a dropped
+  // connection): try again shortly instead of waiting for the next "online" event.
+  useEffect(() => {
+    if (offline || pending === 0) return;
+    const t = setTimeout(() => void sync(), 5000);
+    return () => clearTimeout(t);
+  }, [offline, pending, sync]);
+
   if (!offline && pending === 0) return null;
 
   return (

@@ -5,7 +5,8 @@ import { Capacitor } from "@capacitor/core";
 import { useAuth } from "@/contexts/AuthContext";
 import { useUserSettings, useSaveUserSettings } from "@/hooks/useUserSettings";
 import { useSavingsGoals } from "@/hooks/useSavingsGoals";
-import { biometricEnabled, biometricLabel, biometricType, biometricUnlock, setBiometricEnabled } from "@/lib/biometric";
+import { biometricLabel, biometricMessage, biometricStatus, biometricType, disableBiometric, enableBiometric, getLockAfter, setLockAfter, type LockAfter } from "@/lib/biometric";
+import { Lock } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CURRENCY_SYMBOLS, Currency } from "@/lib/data";
@@ -36,17 +37,28 @@ export function SmartSettings() {
   const native = Capacitor.isNativePlatform();
   const [hideWidget, setHideWidget] = useState(widgetHidesAmounts);
 
+  const [bioNote, setBioNote] = useState<string | null>(null);
+  const [lockAfter, setLockAfterState] = useState<LockAfter>(() => getLockAfter(user?.id));
   useEffect(() => {
     void biometricType().then(setBio);
-    if (user) setBioOn(biometricEnabled(user.id));
+    if (user) {
+      void biometricStatus(user.id).then((st) => setBioOn(st.enabled));
+      setLockAfterState(getLockAfter(user.id));
+    }
   }, [user]);
 
   const toggleBio = async (on: boolean) => {
     if (!user) return;
+    setBioNote(null);
+    if (!on) {
+      await disableBiometric(user.id);
+      setBioOn(false);
+      return;
+    }
     // Confirm it's really you before switching it on.
-    if (on && !(await biometricUnlock(`Turn on ${biometricLabel(bio)} for WealthFlow`))) return;
-    setBiometricEnabled(user.id, on);
-    setBioOn(on);
+    const r = await enableBiometric(user.id, biometricLabel(bio));
+    if (r.ok) setBioOn(true);
+    else setBioNote(biometricMessage(r.code, biometricLabel(bio)));
   };
 
   const goal = goals.find((g) => g.id === s?.roundup_goal_id);
@@ -55,10 +67,25 @@ export function SmartSettings() {
   return (
     <div className="space-y-5">
       {bio && (
-        <Row icon={Fingerprint} title={`Unlock with ${biometricLabel(bio)}`} hint="Skip the PIN on this iPhone. The PIN still works.">
-          <Switch checked={bioOn} onCheckedChange={(v) => void toggleBio(v)} />
-        </Row>
+        <div className="space-y-1">
+          <Row icon={Fingerprint} title={`Unlock with ${biometricLabel(bio)}`} hint="Skip the PIN on this iPhone. The PIN still works.">
+            <Switch checked={bioOn} onCheckedChange={(v) => void toggleBio(v)} />
+          </Row>
+          {bioNote && <p className="text-[11px] text-destructive pl-7" role="alert">{bioNote}</p>}
+        </div>
       )}
+
+      <Row icon={Lock} title="Lock after leaving the app" hint="Ask for the PIN or Face ID again when you come back after this long.">
+        <Select value={lockAfter} onValueChange={(v) => { if (user) setLockAfter(user.id, v as LockAfter); setLockAfterState(v as LockAfter); }}>
+          <SelectTrigger className="h-9 w-[120px] bg-secondary text-xs"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="immediately">Immediately</SelectItem>
+            <SelectItem value="1m">1 minute</SelectItem>
+            <SelectItem value="5m">5 minutes</SelectItem>
+            <SelectItem value="15m">15 minutes</SelectItem>
+          </SelectContent>
+        </Select>
+      </Row>
 
       <div className="space-y-3">
         <Row

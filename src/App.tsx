@@ -13,6 +13,8 @@ import { AppLayout } from "@/components/AppLayout";
 import { Seo } from "@/components/Seo";
 import { PinLockScreen } from "@/components/PinLockScreen";
 import { useAutoLock } from "@/hooks/useAutoLock";
+import { FaceIdOffer } from "@/components/FaceIdOffer";
+import { getLockAfter, LOCK_AFTER_MS } from "@/lib/biometric";
 import Auth from "./pages/Auth";
 import Landing from "./pages/Landing";
 import NotFound from "./pages/NotFound";
@@ -97,6 +99,22 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
   useAutoLock(unlocked ? user?.id : undefined, AUTO_LOCK_MS, handleAutoLock);
 
+  // Coming back to the app after a while asks for the PIN / Face ID again
+  // (Settings → Smart features → "Lock after leaving the app").
+  useEffect(() => {
+    if (!unlocked || !user) return;
+    let hiddenAt = 0;
+    const onVis = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now();
+      } else if (hiddenAt && Date.now() - hiddenAt >= LOCK_AFTER_MS[getLockAfter(user.id)]) {
+        handleAutoLock();
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [unlocked, user, handleAutoLock]);
+
   if (loading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -111,7 +129,12 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     return <PinLockScreen onUnlock={handleUnlock} />;
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      {children}
+      <FaceIdOffer />
+    </>
+  );
 }
 
 function AppRoutes() {

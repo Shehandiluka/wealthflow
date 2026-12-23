@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
-import { biometricEnabled, biometricLabel, biometricType, biometricUnlock } from "@/lib/biometric";
+import { biometricLabel, biometricMessage, biometricStatus, biometricType, biometricUnlock, enableBiometric, legacyBiometricFlag } from "@/lib/biometric";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -223,23 +223,39 @@ export function PinLockScreen({ onUnlock }: PinLockScreenProps) {
   const [lockedUntil, setLockedUntil] = useState<number | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [bioType, setBioType] = useState<"faceId" | "touchId" | null>(null);
+  const [bioNote, setBioNote] = useState<string | null>(null);
 
   const tryBiometric = useCallback(async () => {
     if (!user) return;
-    if (await biometricUnlock()) {
+    setBioNote(null);
+    const r = await biometricUnlock();
+    if (r.ok) {
       clearAttempts(user.id);
       onUnlock();
+    } else {
+      setBioNote(biometricMessage(r.code, biometricLabel(bioType)));
     }
-  }, [user, onUnlock]);
+  }, [user, onUnlock, bioType]);
 
-  // iPhone app: if Face ID is turned on, ask for it as soon as the lock shows.
+  // iPhone app: if Face ID is on for this user, ask for it as soon as the lock shows.
   useEffect(() => {
-    if (!user || !biometricEnabled(user.id)) return;
+    if (!user) return;
     let cancelled = false;
-    void biometricType().then((t) => {
-      if (cancelled || !t) return;
-      setBioType(t);
-    });
+    void (async () => {
+      const type = await biometricType();
+      if (!type || cancelled) return;
+      let st = await biometricStatus(user.id);
+      // Carry over the switch from older builds (it used to live in localStorage).
+      if (!st.enabled && !st.changed && legacyBiometricFlag(user.id)) {
+        st = { enabled: (await enableBiometric(user.id, biometricLabel(type))).ok, changed: false };
+      }
+      if (cancelled) return;
+      if (st.changed) {
+        setBioNote(`${biometricLabel(type)} on this iPhone changed, so it was turned off. Unlock with your PIN, then turn it on again in Settings.`);
+        return;
+      }
+      if (st.enabled) setBioType(type);
+    })();
     return () => {
       cancelled = true;
     };
@@ -459,6 +475,7 @@ export function PinLockScreen({ onUnlock }: PinLockScreenProps) {
                   >
                     Forgot PIN?
                   </button>
+                  {bioNote && <p className="text-xs text-muted-foreground max-w-[260px] text-center" role="status">{bioNote}</p>}
                   {bioType && (
                     <button
                       onClick={() => void tryBiometric()}

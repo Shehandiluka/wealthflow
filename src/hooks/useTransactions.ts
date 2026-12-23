@@ -100,6 +100,9 @@ async function fetchCurrentTransaction(id: string): Promise<Transaction> {
   return data as Transaction;
 }
 
+/** Entries saved whose wallet update hasn't gone through yet (see retry above). */
+const balancePending = new Set<string>();
+
 export function useCreateTransaction() {
   const qc = useQueryClient();
   const { user } = useAuth();
@@ -116,11 +119,24 @@ export function useCreateTransaction() {
       const { data, error } = await supabase.from("transactions").insert(row).select().single();
       if (error) {
         if (isNetworkError(error)) return queueOffline(qc, row);
+        // Retrying the same entry (same id) after an earlier try already saved it:
+        // don't make a copy. Finish only the step that didn't happen.
+        if (error.code === "23505" && tx.id) {
+          const saved = await fetchCurrentTransaction(row.id);
+          if (balancePending.has(row.id)) {
+            await applyTransactionBalance(saved);
+            balancePending.delete(row.id);
+          }
+          return saved;
+        }
         throw error;
       }
 
-      // Apply balance effect
+      // Apply balance effect. If this fails, remember it so a retry of the same
+      // entry applies it once (instead of inserting a second row).
+      balancePending.add(row.id);
       await applyTransactionBalance(data as Transaction);
+      balancePending.delete(row.id);
 
       return data;
     },
