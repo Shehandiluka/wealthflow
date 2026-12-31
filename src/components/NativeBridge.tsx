@@ -39,6 +39,7 @@ const ROUTES: Record<string, string> = {
   home: "/",
   bills: "/recurring",
   wallets: "/accounts",
+  review: "/?review=1", // the bank-SMS Shortcut: "What was this?"
 };
 
 /**

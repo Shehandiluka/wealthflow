@@ -42,6 +42,7 @@ import { SmsImportSettings } from "@/components/settings/SmsImportSettings";
 import { DraftReminderSettings } from "@/components/settings/DraftReminderSettings";
 import { PushNotificationSettings } from "@/components/settings/PushNotificationSettings";
 import { SmartSettings } from "@/components/settings/SmartSettings";
+import { DeleteAccount } from "@/components/settings/DeleteAccount";
 import { DataHealthCheck } from "@/components/settings/DataHealthCheck";
 import { CsvExport } from "@/components/settings/CsvExport";
 
@@ -946,6 +947,12 @@ const SettingsPage = () => {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+        <div className="border-t border-border pt-4">
+          <DeleteAccount />
+        </div>
+        <p className="text-xs text-muted-foreground">
+          <a href="/privacy" className="underline">Privacy Policy</a> · <a href="/support" className="underline">Help &amp; support</a>
+        </p>
       </motion.div>
 
       

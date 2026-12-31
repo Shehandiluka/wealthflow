@@ -43,6 +43,8 @@ const PaydayPlan = lazy(() => import("./pages/PaydayPlan"));
 const Requests = lazy(() => import("./pages/Requests"));
 const Statement = lazy(() => import("./pages/Statement"));
 const Projects = lazy(() => import("./pages/Projects"));
+const Privacy = lazy(() => import("./pages/legal/Privacy"));
+const Support = lazy(() => import("./pages/legal/Support"));
 const Assets = lazy(() => import("./pages/Assets"));
 const Documents = lazy(() => import("./pages/Documents"));
 const YearReview = lazy(() => import("./pages/YearReview"));
@@ -153,6 +155,9 @@ function AppRoutes() {
       <Seo />
     <Routes>
       <Route path="/auth" element={user ? <Navigate to="/" replace /> : <Auth />} />
+      {/* Open to everyone (App Store privacy policy + support links) */}
+      <Route path="/privacy" element={<Suspense fallback={<RouteLoader />}><Privacy /></Suspense>} />
+      <Route path="/support" element={<Suspense fallback={<RouteLoader />}><Support /></Suspense>} />
       {!user && <Route path="/" element={<Landing />} />}
       <Route
         path="/*"

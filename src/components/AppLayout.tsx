@@ -4,6 +4,7 @@ import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { QuickNoteFab } from "@/components/dashboard/QuickNoteFab";
 import { OfflineSync } from "@/components/OfflineSync";
 import { NativeBridge } from "@/components/NativeBridge";
+import { DraftReviewPrompt } from "@/components/sms/DraftReviewPrompt";
 import { OnboardingGuide } from "@/components/OnboardingGuide";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -67,6 +68,7 @@ export function AppLayout({ children }: AppLayoutProps) {
       <MobileBottomNav />
       <QuickNoteFab />
       <NativeBridge />
+      <DraftReviewPrompt />
       {hasSeenOnboarding === false && !family?.memberships.length && <OnboardingGuide onComplete={dismissOnboarding} />}
     </div>
   );

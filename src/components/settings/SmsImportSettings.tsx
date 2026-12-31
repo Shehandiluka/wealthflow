@@ -223,9 +223,32 @@ export function SmsImportSettings() {
               The transaction will appear in your dashboard within seconds.
             </li>
           </ol>
+        </div>
+
+        {/* Fully automatic: every bank SMS → "What was this?" in the app */}
+        <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 space-y-2 text-sm">
+          <div className="font-medium">Never miss one: run it on every bank SMS</div>
+          <p className="text-xs text-muted-foreground">
+            iPhone doesn't let any app read your messages, so the Shortcuts app does it for you. Set it up once:
+          </p>
+          <ol className="list-decimal pl-5 space-y-1.5 text-xs text-muted-foreground">
+            <li>Shortcuts → <b>Automation</b> → <b>+</b> → <b>Message</b>.</li>
+            <li>
+              <b>Sender</b>: choose your bank (e.g. FriMi, your bank's number), or <b>Message Contains</b>: a word every bank SMS has
+              (e.g. <span className="font-mono">LKR</span> or <span className="font-mono">Rs</span>).
+            </li>
+            <li>Choose <b>Run Immediately</b> (and turn off "Notify When Run" if you like).</li>
+            <li>
+              Action: <b>Get Contents of URL</b> exactly as above, with <b>Shortcut Input → Message</b> as the message,
+              and <b>Shortcut Input → Sender</b> as the sender.
+            </li>
+            <li>
+              Optional last action: <b>Open URLs</b> → <span className="font-mono">wealthflow://review</span>. WealthFlow opens and
+              asks <b>"What was this?"</b> — bought something, paid someone, your own account, cash… one or two taps.
+            </li>
+          </ol>
           <p className="text-[11px] text-muted-foreground">
-            For full automation, use the Shortcuts <b>Automation</b> tab and trigger this
-            shortcut on incoming messages from specific bank senders.
+            Without the last step it still works: the next time you open WealthFlow it asks about every new bank message.
           </p>
         </div>
 

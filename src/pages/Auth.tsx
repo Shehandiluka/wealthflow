@@ -127,6 +127,11 @@ export default function AuthPage() {
             </Button>
           </form>
 
+          <p className="text-[11px] text-center text-muted-foreground">
+            By continuing you agree to our <a href="/privacy" className="underline">Privacy Policy</a> ·{" "}
+            <a href="/support" className="underline">Help</a>
+          </p>
+
           {/* Google blocks sign-in inside apps' built-in web views, so the iOS
               app offers e-mail sign-in only. */}
           {!isNativeApp && (<>

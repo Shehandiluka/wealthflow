@@ -14,6 +14,10 @@ app_group = project.main_group.find_subpath('App', false) or abort('App group no
   app.add_file_references([app_group.new_reference(name)])
 end
 app.add_system_framework('WidgetKit')
+# Privacy manifests (required-reason APIs: UserDefaults for the shared App Group).
+unless app_group.files.any? { |f| f.path == 'PrivacyInfo.xcprivacy' }
+  app.resources_build_phase.add_file_reference(app_group.new_reference('PrivacyInfo.xcprivacy'))
+end
 
 # 2. Widget extension target.
 widget = project.new_target(:app_extension, 'WealthFlowWidget', :ios, '14.0', nil, :swift)
@@ -24,6 +28,7 @@ widget.add_file_references([
   group.new_reference('QuickAdd.swift'),
 ])
 group.new_reference('Info.plist')
+widget.resources_build_phase.add_file_reference(group.new_reference('PrivacyInfo.xcprivacy'))
 group.new_reference('WealthFlowWidget.entitlements')
 widget.add_system_framework(%w[WidgetKit SwiftUI])
 

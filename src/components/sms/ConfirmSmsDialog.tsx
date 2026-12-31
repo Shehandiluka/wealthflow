@@ -22,7 +22,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Currency, EXCHANGE_RATES, formatCurrency } from "@/lib/data";
 
 // Detect currency code from raw SMS text
-function detectSmsCurrency(message: string): Currency | null {
+export function detectSmsCurrency(message: string): Currency | null {
   const m = message.toUpperCase();
   if (/\b(LKR|RS\.?|RUPEES?)\b/.test(m)) return "LKR" as Currency;
   if (/\b(USD)\b|\$/.test(m)) return "USD" as Currency;
@@ -33,14 +33,14 @@ function detectSmsCurrency(message: string): Currency | null {
 }
 
 // Convert using LKR-base rates table: rates[CUR] = CUR per 1 LKR
-function convert(amount: number, from: Currency, to: Currency, rates: Record<string, number>): number {
+export function convertAmount(amount: number, from: Currency, to: Currency, rates: Record<string, number>): number {
   if (from === to) return amount;
   const r = (c: Currency) => rates?.[c] ?? (EXCHANGE_RATES as Record<string, number>)[c] ?? 1;
   const inLkr = amount / r(from);
   return inLkr * r(to);
 }
 /** Strip the amount/currency tokens from a quick note so only the label remains */
-function cleanNoteText(text: string): string {
+export function cleanNoteText(text: string): string {
   const cleaned = text
     .replace(
       /(?:LKR|Rs\.?|INR|USD|EUR|GBP|AED|SGD|ILS|NIS|\$|€|£|₹|₪)?\s*\b[0-9][0-9,]*(?:\.[0-9]{1,2})?\b\s*(?:LKR|Rs\.?|INR|USD|EUR|GBP|AED|SGD|ILS|NIS|\$|€|£|₹|₪)?/i,
@@ -54,7 +54,7 @@ function cleanNoteText(text: string): string {
 
 
 /** Short, readable description for a bank SMS (FriMi and similar formats). */
-function describeSms(sender: string, message: string): string {
+export function describeSms(sender: string, message: string): string {
   const msg = message.replace(/\s+/g, " ").trim();
   const pos = msg.match(/POS Transaction\s*-\s*(.+?)\s+was performed/i);
   if (pos) return `Card: ${pos[1]}`;
@@ -67,7 +67,7 @@ function describeSms(sender: string, message: string): string {
 
 /** Pick the wallet for a draft: the one chosen for the API key, then a
  *  wallet whose name contains the last digits of the SMS account ref. */
-function pickAccountId(sms: SmsImport, accounts: { id: string; name: string }[]): string {
+export function pickAccountId(sms: SmsImport, accounts: { id: string; name: string }[]): string {
   if (sms.suggested_account_id && accounts.some(a => a.id === sms.suggested_account_id)) {
     return sms.suggested_account_id;
   }
@@ -153,7 +153,7 @@ export function ConfirmSmsDialog({ sms, onClose }: Props) {
   useEffect(() => {
     if (!sms || smsAmount == null || !selectedAccount) return;
     if (autoConvert && smsCurrency && smsCurrency !== selectedAccount.currency && rates) {
-      const converted = convert(smsAmount, smsCurrency, selectedAccount.currency as Currency, rates);
+      const converted = convertAmount(smsAmount, smsCurrency, selectedAccount.currency as Currency, rates);
       setAmount(converted.toFixed(2));
     } else {
       setAmount(smsAmount.toString());
